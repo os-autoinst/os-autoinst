@@ -15,6 +15,9 @@ jobs:
       - name: Static checks, unit tests and integration tests
         run: tools/container_run_ci
       - name: Upload coverage to Codecov
+        # Forks have no CODECOV_TOKEN and Codecov rejects tokenless uploads to protected
+        # branches; the coverage threshold below still runs everywhere.
+        if: github.repository == 'os-autoinst/os-autoinst'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7
         with:
           # should not be necessary for public repos, but might help avoid sporadic upload token errors
