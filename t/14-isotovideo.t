@@ -362,6 +362,9 @@ subtest 'publish assets' => sub {
         my $analysis_file = path($pool_dir, 'testresults', 'llm-failure-analysis.txt');
         ok -e $analysis_file, 'LLM analysis output file exists';
         ok -e path($pool_dir, 'testresults', 'result-llm_failure_analysis.json'), 'LLM analysis result JSON exists';
+        my $failed_result = decode_json(path($pool_dir, 'testresults', 'result-fail_fast.json')->slurp);
+        is $failed_result->{extra_test_results}[0]{name}, 'llm_failure_analysis',
+          'LLM analysis registered as extra test module for openQA';
         like $analysis_file->slurp, qr/analyzing an automated test run/, 'LLM analysis output contains expected content';
         like $analysis_file->slurp, qr/fail_fast/, 'LLM analysis output contains failing test name';
     };

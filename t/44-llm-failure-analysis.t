@@ -130,6 +130,7 @@ subtest 'Execution routing' => sub {
     like $diags[1], qr/LLM Analysis:\napi/, 'Includes LLM output in diag';
     my $json = Mojo::JSON::decode_json(path($bmwqemu::result_dir)->child('result-llm_failure_analysis.json')->slurp);
     is $json->{name}, 'llm_failure_analysis', 'Standalone module name correct';
+    is $json->{details}[0]{title}, 'LLM analysis', 'Short title fully visible in the step box';
     is $json->{details}[0]{text}, 'llm-failure-analysis.txt', 'Refers to correct text file';
 
     @diags = ();
@@ -140,6 +141,32 @@ subtest 'Execution routing' => sub {
 
     $mock_llm->redefine(gather_context => sub { return undef });
     ok !OpenQA::Isotovideo::LLMAnalysis::run($bmwqemu::result_dir), 'Early return if no context';
+};
+
+subtest 'Analysis module registration in the test order' => sub {
+    setup_results('ok', 'fail');
+    path($bmwqemu::result_dir)->child('result-2.json')
+      ->spew('{"name":"test2","result":"fail","extra_test_results":[{"name":"existing"}]}');
+    my $mock_llm = Test::MockModule->new('OpenQA::Isotovideo::LLMAnalysis');
+    my $mock_bmwqemu = Test::MockModule->new('bmwqemu');
+    $mock_bmwqemu->redefine(diag => sub { });
+    $mock_llm->redefine(build_prompt => sub { return 'P' });
+    $mock_llm->redefine(query_llm_api => sub { return 'analysis' });
+    delete $bmwqemu::vars{LLM_FAILURE_ANALYSIS_CMD};
+
+    OpenQA::Isotovideo::LLMAnalysis::run($bmwqemu::result_dir);
+    my $read = sub ($name) { Mojo::JSON::decode_json(path($bmwqemu::result_dir)->child($name)->slurp) };
+    my $extras = $read->('result-2.json')->{extra_test_results};
+    is scalar @$extras, 2, 'Announcement appended to existing extra test results';
+    is $extras->[0]{name}, 'existing', 'Existing extra test result preserved';
+    is $extras->[1]{name}, 'llm_failure_analysis', 'Analysis module announced from failed module';
+    is $extras->[1]{category}, 'other', 'Analysis module category announced';
+    is $extras->[1]{script}, 'other/llm_failure_analysis.pm', 'Analysis module script announced';
+    is_deeply $extras->[1]{flags}, {}, 'Analysis module flags announced';
+    is $read->('result-1.json')->{extra_test_results}, undef, 'Passing module left untouched';
+
+    OpenQA::Isotovideo::LLMAnalysis::run($bmwqemu::result_dir);
+    is scalar @{$read->('result-2.json')->{extra_test_results}}, 2, 'Announcement not duplicated on repeated run';
 };
 
 done_testing;
