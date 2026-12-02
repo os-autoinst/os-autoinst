@@ -1,0 +1,235 @@
+# Copyright SUSE LLC
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Screen assertion, needle matching and screenshot helpers matching testapi.pm."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from os_autoinst import log
+from os_autoinst.testapi_input import send_key
+from os_autoinst.testapi_vars import DEFAULT_ASSERT_TIMEOUT, DEFAULT_WAIT_TIMEOUT, _scale_timeout
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+last_matched_needle: dict[str, object] | None = None
+
+
+def _calculate_clickpoint(
+    matched_needle: dict[str, object],
+    point_id: str | None = None,
+) -> tuple[int, int]:
+    """Calculate absolute screen coordinates for needle click point."""
+    areas = matched_needle.get("area") or []
+    area_to_use: dict[str, object] | None = None
+    if isinstance(areas, list):
+        for a in reversed(areas):
+            if isinstance(a, dict):
+                cp = a.get("click_point")
+                if point_id and isinstance(cp, dict) and cp.get("id") == point_id:
+                    area_to_use = a
+                    break
+                if not point_id and cp:
+                    area_to_use = a
+                    break
+        if not area_to_use and areas:
+            last_a = areas[-1]
+            if isinstance(last_a, dict):
+                area_to_use = last_a
+
+    if not area_to_use:
+        return 0, 0
+
+    x = int(area_to_use.get("x", 0))  # type: ignore[arg-type]
+    y = int(area_to_use.get("y", 0))  # type: ignore[arg-type]
+    w = int(area_to_use.get("w", 0))  # type: ignore[arg-type]
+    h = int(area_to_use.get("h", 0))  # type: ignore[arg-type]
+    cp = area_to_use.get("click_point")
+    if isinstance(cp, dict) and cp.get("xpos") and cp.get("ypos"):
+        return x + int(cp["xpos"]), y + int(cp["ypos"])  # type: ignore[arg-type]
+    return x + w // 2, y + h // 2
+
+
+def _tags_text(mustmatch: object) -> str:
+    """Join needle tags for a log or error message."""
+    if isinstance(mustmatch, list):
+        return ", ".join(map(str, mustmatch))
+    return str(mustmatch)
+
+
+def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int) -> dict[str, object] | None:
+    """Send the check_screen command and turn the backend answer into results."""
+    global last_matched_needle  # ruff: ignore[global-statement]
+    from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+
+    if not mustmatch or (isinstance(mustmatch, list) and not mustmatch):
+        msg = "no tags specified"
+        raise RuntimeError(msg)
+    cur = autotest.get_current_test()
+    scaled = _scale_timeout(timeout)
+    log.log_call("mustmatch", mustmatch, "timeout", scaled, "check", check, "no_wait", no_wait)
+    rsp = autotest.query_isotovideo(
+        "check_screen",
+        {"mustmatch": mustmatch, "check": check, "timeout": scaled, "no_wait": no_wait},
+    )
+    if not isinstance(rsp, dict):
+        msg = f"unexpected response {rsp}"
+        raise RuntimeError(msg)  # ruff: ignore[type-check-without-type-error]
+
+    found = rsp.get("found")
+    if found:
+        tags = rsp.get("tags") or ([mustmatch] if isinstance(mustmatch, str) else mustmatch)
+        if cur:
+            cur.record_screenmatch(None, found, tags, rsp.get("candidates"))  # type: ignore[arg-type]
+        last_matched_needle = found  # type: ignore[assignment]
+        return found  # type: ignore[return-value]
+
+    tags = rsp.get("tags") or []
+    failed = rsp.get("failed_screens") or []
+    if cur:
+        for screen in failed:
+            failure = screen if isinstance(screen, dict) else {}
+            cur.record_screenfail(
+                needles=failure.get("candidates"),  # type: ignore[arg-type]
+                tags=tags,  # type: ignore[arg-type]
+                result="unk" if check or screen is not failed[-1] else "fail",
+                overall=None if check else "fail",
+                frame=failure.get("frame"),  # type: ignore[arg-type]
+            )
+    if check:
+        return None
+    if not failed and cur:
+        cur.record_screenfail(tags=tags, result="fail", overall="fail")
+    msg = f"no candidate needle with tag(s) '{_tags_text(mustmatch)}' matched"
+    raise RuntimeError(msg)
+
+
+def assert_screen(
+    mustmatch: object,
+    timeout: float | None = None,
+    no_wait: int = 0,
+) -> dict[str, object]:
+    """Assert needle with specified tag matches before timeout."""
+    result = _check_or_assert(mustmatch, 0, timeout if timeout is not None else DEFAULT_ASSERT_TIMEOUT, no_wait)
+    return result or {}
+
+
+def check_screen(
+    mustmatch: object = None,
+    timeout: float | None = None,
+    no_wait: int = 0,
+) -> dict[str, object] | None:
+    """Check screen for a needle match without raising on timeout."""
+    return _check_or_assert(mustmatch, 1, timeout if timeout is not None else 0, no_wait)
+
+
+def match_has_tag(tag: str) -> bool:
+    """Return True if last matched needle contains specified tag."""
+    if not last_matched_needle:
+        return False
+    needle_val = last_matched_needle.get("needle")
+    if hasattr(needle_val, "has_tag"):
+        return bool(needle_val.has_tag(tag))  # type: ignore[union-attr]
+    if isinstance(needle_val, dict):
+        return tag in (needle_val.get("tags") or [])
+    return False
+
+
+def save_screenshot() -> None:
+    """Capture and record screenshot in active test module."""
+    from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+
+    cur = autotest.get_current_test()
+    if cur:
+        cur.take_screenshot()
+
+
+def wait_still_screen(
+    stilltime: float | None = None,
+    timeout: float | None = None,
+    similarity_level: float | None = None,
+    no_wait: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument,boolean-default-value-positional-argument]
+) -> dict[str, object]:
+    """Wait until screen contents stop changing."""
+    from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+
+    payload: dict[str, object] = {
+        "stilltime": stilltime or 7,
+        "timeout": timeout or DEFAULT_WAIT_TIMEOUT,
+        "similarity_level": similarity_level or 42,
+        "no_wait": int(no_wait),
+    }
+    rsp = autotest.query_isotovideo("backend_wait_still_screen", payload)
+    result = rsp if isinstance(rsp, dict) else {}
+    stilltime_value = payload["stilltime"]
+    if result.get("timed_out"):
+        log.fctres(
+            f"wait_still_screen timed out after {result.get('elapsed')} seconds, "
+            f"last detected similarity is {result.get('sim')}"
+        )
+    else:
+        log.fctres(
+            f"detected same image for {float(stilltime_value):g} seconds ({result.get('elapsed')} s elapsed), "
+            f"last detected similarity is {result.get('sim')}"
+        )
+    return result
+
+
+def assert_still_screen(
+    stilltime: float | None = None,
+    timeout: float | None = None,
+    similarity_level: float | None = None,
+) -> None:
+    """Assert that screen stops changing before timeout."""
+    res = wait_still_screen(stilltime, timeout, similarity_level)
+    if res.get("timed_out"):
+        msg = "Screen did not become still before timeout"
+        raise RuntimeError(msg)
+
+
+def wait_screen_change(
+    callback: Callable[[], None] | None = None,
+    timeout: float | None = None,
+    similarity_level: float | None = None,
+) -> dict[str, object]:
+    """Wait until screen contents change."""
+    from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+
+    if callback:
+        callback()
+    payload: dict[str, object] = {
+        "timeout": timeout or DEFAULT_WAIT_TIMEOUT,
+        "similarity_level": similarity_level or 42,
+    }
+    rsp = autotest.query_isotovideo("backend_wait_screen_change", payload)
+    return rsp if isinstance(rsp, dict) else {}
+
+
+def assert_screen_change(
+    callback: Callable[[], None] | None = None,
+    timeout: float | None = None,
+    similarity_level: float | None = None,
+) -> None:
+    """Assert that screen contents change before timeout."""
+    res = wait_screen_change(callback, timeout, similarity_level)
+    if res.get("timed_out"):
+        msg = "Screen did not change before timeout"
+        raise RuntimeError(msg)
+
+
+def send_key_until_needlematch(
+    tag: str,
+    key: str,
+    counter: int | None = None,
+    timeout: float | None = None,
+) -> dict[str, object]:
+    """Repeatedly send key until target needle matches."""
+    count = counter or 10
+    for _ in range(count):
+        send_key(key)
+        matched = check_screen(tag, timeout=timeout or 3)
+        if matched:
+            return matched
+    msg = f"needle with tag '{tag}' not matched within counter limit"
+    raise RuntimeError(msg)
