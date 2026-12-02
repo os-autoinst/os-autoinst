@@ -15,6 +15,10 @@ use Mojo::JSON qw(encode_json);
 use Benchmark ':hireswallclock';
 use Mojo::Util qw(scope_guard);
 
+$ENV{OS_AUTOINST_IMPL_AUTOTEST} //= 'legacy';
+$ENV{OS_AUTOINST_IMPL_BACKEND} //= 'legacy';
+$ENV{OS_AUTOINST_IMPL_COMMANDS} //= 'legacy';
+$ENV{OS_AUTOINST_IMPL_ISOTOVIDEO} //= 'legacy';
 my $dir = tempdir("$FindBin::Script-XXXX", TMPDIR => 1);
 my $toplevel_dir = "$Bin/..";
 my $data_dir = "$Bin/data";

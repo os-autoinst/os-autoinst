@@ -252,7 +252,7 @@ def test_main_isoto_video_python_forces_stack(
     monkeypatch.setattr(autotest, "close_perl_host", lambda: None)
     assert cli.main([]) == 0
     assert created[0].calls[0][2]["ISOTOVIDEO"] == "python"
-    assert created[0].calls[0][2]["AUTOTEST"] == "legacy"
+    assert created[0].calls[0][2]["AUTOTEST"] == "python"
     assert "EXIT 0" in capsys.readouterr().out
 
 
@@ -389,6 +389,9 @@ def test_cli_real_legacy_handoff_relative_workdir(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
     _clear_impl_env(monkeypatch)
+    monkeypatch.setenv("OS_AUTOINST_IMPL_ISOTOVIDEO", "legacy")
+    monkeypatch.setenv("OS_AUTOINST_IMPL_AUTOTEST", "legacy")
+    monkeypatch.setenv("OS_AUTOINST_IMPL_BACKEND", "legacy")
     monkeypatch.chdir(tmp_path)
     workdir = tmp_path / "relative"
     workdir.mkdir()

@@ -127,8 +127,8 @@ def test_apply_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
 
 def test_resolve_component_registry() -> None:
     defaults = cli.resolve_component_registry([], env={}, variables={})
-    assert defaults["AUTOTEST"] == "legacy"
-    assert defaults["VIDEOENCODER"] == "legacy"
+    assert defaults["AUTOTEST"] == "python"
+    assert defaults["VIDEOENCODER"] == "rust"
     registry = cli.resolve_component_registry(
         ["OS_AUTOINST_IMPL_AUTOTEST=python", "not-a-param"],
         env={"OS_AUTOINST_IMPL_BACKEND": "python", "OS_AUTOINST_IMPL_CUSTOM": "rust"},
@@ -155,7 +155,7 @@ def test_resolve_component_registry_global_sources(monkeypatch: pytest.MonkeyPat
     assert registry["AUTOTEST"] == "rust"
     assert registry["BACKEND"] == "python"
     registry = cli.resolve_component_registry([], env={}, variables=None)
-    assert registry["AUTOTEST"] == "legacy"
+    assert registry["AUTOTEST"] == "python"
     assert registry["BACKEND"] == "python"
 
 

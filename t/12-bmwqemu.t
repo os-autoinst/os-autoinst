@@ -21,6 +21,7 @@ use Mojo::JSON qw(decode_json);
 use Cpanel::JSON::XS ();
 use Test::Warnings qw(warning :report_warnings);
 
+$ENV{OS_AUTOINST_IMPL_AUTOTEST} //= 'legacy';
 my $toplevel_dir = abs_path(dirname(__FILE__) . '/..');
 my $data_dir = "$toplevel_dir/t/data";
 

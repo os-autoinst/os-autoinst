@@ -19,6 +19,7 @@ use autotest;
 use bmwqemu;
 use OpenQA::Test::RunArgs;
 
+$ENV{OS_AUTOINST_IMPL_AUTOTEST} //= 'legacy';
 my $has_lua = eval { require Inline::Lua };
 
 $bmwqemu::vars{CASEDIR} = File::Basename::dirname($0) . '/fake';

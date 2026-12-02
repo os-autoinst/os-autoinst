@@ -53,12 +53,12 @@ sub python_quitting_code () {
 }
 
 subtest 'the implementation comes from the frozen registry variable' => sub {
-    is OpenQA::Isotovideo::Backend::backend_implementation({}, {}), 'legacy', 'defaults to legacy';
+    is OpenQA::Isotovideo::Backend::backend_implementation({}, {}), 'python', 'defaults to python';
     is OpenQA::Isotovideo::Backend::backend_implementation({OS_AUTOINST_IMPL_BACKEND => 'python'}, {}), 'python',
       'the environment wins';
     is OpenQA::Isotovideo::Backend::backend_implementation({}, {OS_AUTOINST_IMPL_BACKEND => 'rust'}), 'rust',
       'vars.json is used without an environment override';
-    is OpenQA::Isotovideo::Backend::backend_implementation({}, {}), 'legacy', 'unknown stays on the default';
+    is OpenQA::Isotovideo::Backend::backend_implementation({}, {}), 'python', 'unknown stays on the default';
 };
 
 subtest 'the old variable name still selects python and warns' => sub {

@@ -57,7 +57,7 @@ class FakeProcess:
 
 
 def test_backend_implementation(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert driver.backend_implementation({}, {}) == "legacy"
+    assert driver.backend_implementation({}, {}) == "python"
     assert driver.backend_implementation({"OS_AUTOINST_IMPL_BACKEND": "python"}, {}) == "python"
     assert driver.backend_implementation({}, {"OS_AUTOINST_IMPL_BACKEND": "rust"}) == "rust"
     assert driver.backend_implementation({"OS_AUTOINST_PYTHON_BACKEND": "1"}, {}) == "python"

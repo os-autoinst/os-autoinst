@@ -53,10 +53,11 @@ OPTION_TO_KEY = {
 }
 VALID_IMPLS = {"legacy", "rust", "python"}
 COMPONENT_VALUES = {
-    "VIDEOENCODER": {"legacy", "rust"},
-    "SND2PNG": {"legacy", "rust"},
-    "DEBUGVIEWER": {"legacy", "python"},
+    "VIDEOENCODER": {"rust"},
+    "SND2PNG": {"rust"},
+    "DEBUGVIEWER": {"python"},
 }
+COMPONENT_DEFAULTS = {"VIDEOENCODER": "rust", "SND2PNG": "rust", "DEBUGVIEWER": "python"}
 BASE_COMPONENTS = {"AUTOTEST", "BACKEND", "COMMANDS", "ISOTOVIDEO", "VIDEOENCODER", "SND2PNG", "DEBUGVIEWER"}
 
 
@@ -180,7 +181,8 @@ def resolve_component_registry(
     result: dict[str, str] = {}
     for component in sorted(components):
         variable = f"OS_AUTOINST_IMPL_{component}"
-        value = str(source_env[variable] if variable in source_env else source_vars.get(variable, "legacy"))
+        default = COMPONENT_DEFAULTS.get(component, "python")
+        value = str(source_env[variable] if variable in source_env else source_vars.get(variable, default))
         allowed = COMPONENT_VALUES.get(component, VALID_IMPLS)
         if value not in allowed:
             msg = f"FATAL: Invalid implementation for {variable}: '{value}'. Must be one of: "

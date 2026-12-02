@@ -36,8 +36,8 @@ subtest 'valid component implementation resolution' => sub {
 
     like $out, qr/Component registry: OS_AUTOINST_IMPL_BACKEND=python/, 'backend logged as python';
     like $out, qr/Component registry: OS_AUTOINST_IMPL_COMMANDS=rust/, 'commands logged as rust';
-    like $out, qr/Component registry: OS_AUTOINST_IMPL_AUTOTEST=legacy/, 'autotest logged as default legacy';
-    like $out, qr/Component registry: OS_AUTOINST_IMPL_ISOTOVIDEO=legacy/, 'isotovideo logged as default legacy';
+    like $out, qr/Component registry: OS_AUTOINST_IMPL_AUTOTEST=python/, 'autotest logged as default python';
+    like $out, qr/Component registry: OS_AUTOINST_IMPL_ISOTOVIDEO=python/, 'isotovideo logged as default python';
 
     my $vars_file = "$workdir/vars.json";
     ok -f $vars_file, 'vars.json created in workdir';
@@ -50,8 +50,8 @@ subtest 'valid component implementation resolution' => sub {
 
     is $vars->{OS_AUTOINST_IMPL_BACKEND}, 'python', 'backend resolved to python in vars.json';
     is $vars->{OS_AUTOINST_IMPL_COMMANDS}, 'rust', 'commands resolved to rust in vars.json';
-    is $vars->{OS_AUTOINST_IMPL_AUTOTEST}, 'legacy', 'autotest defaults to legacy in vars.json';
-    is $vars->{OS_AUTOINST_IMPL_ISOTOVIDEO}, 'legacy', 'isotovideo defaults to legacy in vars.json';
+    is $vars->{OS_AUTOINST_IMPL_AUTOTEST}, 'python', 'autotest defaults to python in vars.json';
+    is $vars->{OS_AUTOINST_IMPL_ISOTOVIDEO}, 'python', 'isotovideo defaults to python in vars.json';
 };
 
 subtest 'leaf tool implementations default to rust and python' => sub {

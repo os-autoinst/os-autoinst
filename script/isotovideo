@@ -213,7 +213,7 @@ sub resolve_component_registry (@args) {
 
     for my $comp (sort keys %components) {
         my $var_name = "OS_AUTOINST_IMPL_$comp";
-        my $val = $ENV{$var_name} // $bmwqemu::vars{$var_name} // $COMPONENT_DEFAULTS{$comp} // 'legacy';
+        my $val = $ENV{$var_name} // $bmwqemu::vars{$var_name} // $COMPONENT_DEFAULTS{$comp} // 'python';
         my $allowed = $COMPONENT_VALUES{$comp} // \%VALID_IMPLS;
         if (!$allowed->{$val}) {
             die "FATAL: Invalid implementation for $var_name: '$val'. Must be one of: " . join(', ', sort keys %$allowed) . "\n";

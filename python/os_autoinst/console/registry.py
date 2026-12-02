@@ -167,11 +167,13 @@ class ConsoleRegistry:
         return list(self._config)
 
     def implementation(self, name: str) -> str:
-        """Return the selected implementation for one console, defaulting to legacy."""
+        """Return the selected implementation for one console, defaulting to python."""
         override = self._env.get(f"{CONSOLE_IMPL_PREFIX}{_env_suffix(name)}")
         if override:
             return override
-        backend_impl = self._env.get("OS_AUTOINST_IMPL_BACKEND") or self._variables.get("OS_AUTOINST_IMPL_BACKEND")
+        backend_impl = (
+            self._env.get("OS_AUTOINST_IMPL_BACKEND") or self._variables.get("OS_AUTOINST_IMPL_BACKEND") or "python"
+        )
         backend = str(self._variables.get("BACKEND", "")).lower()
         if backend_impl == "python":
             class_name = self._config.get(name, {}).get("class", "")

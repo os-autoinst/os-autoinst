@@ -27,6 +27,13 @@ note "pool dir: $pool_dir";
 
 $ENV{OS_AUTOINST_STORAGE_KEEP_FREE_RATIO} = 0;
 
+# The full-stack run exercises the Perl components; the Python subtest below and the
+# L2 matrix cover the Python stack.
+$ENV{OS_AUTOINST_IMPL_AUTOTEST} //= 'legacy';
+$ENV{OS_AUTOINST_IMPL_BACKEND} //= 'legacy';
+$ENV{OS_AUTOINST_IMPL_COMMANDS} //= 'legacy';
+$ENV{OS_AUTOINST_IMPL_ISOTOVIDEO} //= 'legacy';
+
 chdir $pool_dir;
 my $cleanup = scope_guard sub { chdir $Bin; undef $dir };
 

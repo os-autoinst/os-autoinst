@@ -31,7 +31,7 @@ def backend_implementation(env: dict[str, str] | None = None, variables: dict[st
     if source_env.get("OS_AUTOINST_PYTHON_BACKEND"):
         log.diag("OS_AUTOINST_PYTHON_BACKEND is deprecated, use OS_AUTOINST_IMPL_BACKEND=python")
         return "python"
-    return str(source_env.get("OS_AUTOINST_IMPL_BACKEND") or source_vars.get("OS_AUTOINST_IMPL_BACKEND") or "legacy")
+    return str(source_env.get("OS_AUTOINST_IMPL_BACKEND") or source_vars.get("OS_AUTOINST_IMPL_BACKEND") or "python")
 
 
 _PYTHON_CODE = (

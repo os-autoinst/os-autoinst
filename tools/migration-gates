@@ -418,7 +418,7 @@ package_gates() {
             compile_gate || return 1
             perl_tests "t/14-isotovideo.t t/19-isotovideo-command-processing.t t/20-openqa-isotovideo-utils.t t/21-needle-downloader.t t/29a-backend-python-driver.t t/39-dewebsockify.t t/44-llm-failure-analysis.t t/95h-autotest-python-seam.t" || return 1
             python_coverage_for "python/os_autoinst/isotovideo/__init__.py,python/os_autoinst/isotovideo/__main__.py,python/os_autoinst/isotovideo/cli.py,python/os_autoinst/isotovideo/command_handler.py,python/os_autoinst/isotovideo/dewebsockify.py,python/os_autoinst/isotovideo/driver.py,python/os_autoinst/isotovideo/exceptions.py,python/os_autoinst/isotovideo/llm_analysis.py,python/os_autoinst/isotovideo/needle_downloader.py,python/os_autoinst/isotovideo/runner.py,python/os_autoinst/isotovideo/utils.py" \
-                t/95-isotovideo-command-handler.py t/95a-isotovideo-utils.py t/95b-needle-downloader.py \
+                t/92-perl-host.py t/95-isotovideo-command-handler.py t/95a-isotovideo-utils.py t/95b-needle-downloader.py \
                 t/95c-llm-analysis.py t/95d-dewebsockify.py t/95e-isotovideo-driver.py \
                 t/95f-isotovideo-runner.py t/95g-ipc-replay.py t/95i-isotovideo-cli.py t/95j-isotovideo-cli-dispatch.py t/95k-debugviewer-path.py \
                 t/96-s6-coverage.py t/96a-s6-autotest-coverage.py t/96b-s6-host-coverage.py || return 1

@@ -33,7 +33,7 @@ $bmwqemu::topdir = abs_path("$Bin/..");
 subtest 'implementation selection uses the registry value' => sub {
     local $ENV{OS_AUTOINST_IMPL_AUTOTEST};
     local $bmwqemu::vars{OS_AUTOINST_IMPL_AUTOTEST};
-    is autotest::_autotest_implementation(), 'legacy', 'defaults to legacy';
+    is autotest::_autotest_implementation(), 'python', 'defaults to python';
     local $bmwqemu::vars{OS_AUTOINST_IMPL_AUTOTEST} = 'python';
     is autotest::_autotest_implementation(), 'python', 'vars.json selects python';
     local $ENV{OS_AUTOINST_IMPL_AUTOTEST} = 'legacy';

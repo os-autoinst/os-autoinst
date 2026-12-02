@@ -466,7 +466,7 @@ sub handle_sigterm ($sig) {    # uncoverable statement
 }
 
 sub _autotest_implementation () {
-    return $ENV{OS_AUTOINST_IMPL_AUTOTEST} // $bmwqemu::vars{OS_AUTOINST_IMPL_AUTOTEST} // 'legacy';
+    return $ENV{OS_AUTOINST_IMPL_AUTOTEST} // $bmwqemu::vars{OS_AUTOINST_IMPL_AUTOTEST} // 'python';
 }
 
 sub _exec_python_autotest () {

@@ -22,6 +22,10 @@ use Mojo::Util qw(scope_guard);
 use OpenQA::Isotovideo::Utils qw(checkout_wheels handle_generated_assets load_test_schedule);
 use OpenQA::Isotovideo::CommandHandler;
 
+$ENV{OS_AUTOINST_IMPL_AUTOTEST} //= 'legacy';
+$ENV{OS_AUTOINST_IMPL_BACKEND} //= 'legacy';
+$ENV{OS_AUTOINST_IMPL_COMMANDS} //= 'legacy';
+$ENV{OS_AUTOINST_IMPL_ISOTOVIDEO} //= 'legacy';
 my $dir = tempdir("$FindBin::Script-XXXX", TMPDIR => 1);
 my $toplevel_dir = abs_path(dirname(__FILE__) . '/..');
 my $data_dir = "$toplevel_dir/t/data";
