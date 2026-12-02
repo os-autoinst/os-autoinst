@@ -1,0 +1,8 @@
+#!/bin/sh
+# Copyright SUSE LLC
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Stands in for the removed legacy spectrogram generator by copying a recorded artefact,
+# so the A/B comparison runs on machines that no longer carry the C++ binary.
+set -eu
+output=$2
+cat "$LEGACY_ARTEFACT" > "$output"
