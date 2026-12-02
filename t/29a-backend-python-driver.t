@@ -189,6 +189,16 @@ subtest 'asset extraction does not need the stopped framework' => sub {
     my $driver = bless {}, 'backend::python_driver';
     lives_ok { $driver->do_extract_assets({name => 'foo.qcow2', dir => 'assets_public'}) } 'extraction uses the saved state';
 };
+subtest 'asset extraction reports a failing one-shot process' => sub {
+    path('vars.json')->spew('{"BACKEND":"nonexistent"}');
+    my $driver = bless {}, 'backend::python_driver';
+    my $error = '';
+    combined_from {
+        eval { $driver->do_extract_assets({name => 'foo.qcow2', dir => 'assets_public'}) };
+        $error = $@;
+    };
+    like $error, qr/asset extraction failed with exit status [1-9][0-9]*/, 'the exit status is reported';
+};
 
 subtest 'a framework that already exited is reported instead of blocking' => sub {
     my $quiet = Test::MockModule->new('backend::python_driver');

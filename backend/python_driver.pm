@@ -107,6 +107,7 @@ sub extract_assets ($self, @args) { $self->{backend}->do_extract_assets(@args) }
 sub do_extract_assets ($self, $args) {
     local $ENV{PYTHONPATH} = join ':', grep { defined && length } _python_path(), $ENV{PYTHONPATH};
     local $ENV{OS_AUTOINST_ASSET_ARGS} = to_json($args);
+    no autodie 'system';
     my $status = system 'python3', '-c', _python_extract_code();
     die 'asset extraction failed with exit status ' . ($status >> 8) . "\n" if $status;
     return;
