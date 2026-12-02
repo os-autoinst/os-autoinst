@@ -182,12 +182,65 @@ chdir $options{workdir} if $options{workdir};
 $ENV{LC_ALL} = 'en_US.UTF-8';
 $ENV{LANG} = 'en_US.UTF-8';
 
+my %VALID_IMPLS = (legacy => 1, rust => 1, python => 1);
+my %COMPONENT_VALUES = (
+    VIDEOENCODER => {rust => 1},
+    SND2PNG => {rust => 1},
+    DEBUGVIEWER => {python => 1},
+);
+my %COMPONENT_DEFAULTS = (VIDEOENCODER => 'rust', SND2PNG => 'rust', DEBUGVIEWER => 'python');
+our %COMPONENT_IMPLS;
+
+sub resolve_component_registry (@args) {
+    for my $arg (@args) {
+        if ($arg =~ /^([[:alnum:]_\[\]\.]+)=(.+)/) {
+            my ($key, $val) = (uc $1, $2);
+            $bmwqemu::vars{$key} = $val;
+        }
+    }
+
+    my %components = map { $_ => 1 } qw(AUTOTEST BACKEND COMMANDS ISOTOVIDEO VIDEOENCODER SND2PNG DEBUGVIEWER);
+    for my $k (keys %ENV) {
+        if ($k =~ /^OS_AUTOINST_IMPL_([A-Z0-9_]+)$/) {
+            $components{$1} = 1;
+        }
+    }
+    for my $k (keys %bmwqemu::vars) {
+        if ($k =~ /^OS_AUTOINST_IMPL_([A-Z0-9_]+)$/) {
+            $components{$1} = 1;
+        }
+    }
+
+    for my $comp (sort keys %components) {
+        my $var_name = "OS_AUTOINST_IMPL_$comp";
+        my $val = $ENV{$var_name} // $bmwqemu::vars{$var_name} // $COMPONENT_DEFAULTS{$comp} // 'legacy';
+        my $allowed = $COMPONENT_VALUES{$comp} // \%VALID_IMPLS;
+        if (!$allowed->{$val}) {
+            die "FATAL: Invalid implementation for $var_name: '$val'. Must be one of: " . join(', ', sort keys %$allowed) . "\n";
+        }
+        $COMPONENT_IMPLS{$comp} = $val;
+        $bmwqemu::vars{$var_name} = $val;
+        diag("Component registry: $var_name=$val");
+    }
+    return \%COMPONENT_IMPLS;
+}
+
+sub get_component_impl ($component) {
+    my $comp = uc $component;
+    return $COMPONENT_IMPLS{$comp} // 'legacy';
+}
+
 try {
     diag(_get_version_string());
+    resolve_component_registry(@ARGV);
     $log::direct_output = $options{debug};    # enable debug default when started from a tty
     $bmwqemu::topdir = $installprefix;
     $runner = OpenQA::Isotovideo::Runner->new;
     $runner->init(@ARGV);
+    for my $comp (keys %COMPONENT_IMPLS) {
+        $bmwqemu::vars{"OS_AUTOINST_IMPL_$comp"} = get_component_impl($comp);
+    }
+    try { bmwqemu::save_vars() } catch ($e) { };
     spawn_debuggers;
     $runner->handle_commands;
     $RETURN_CODE = EXIT_STATUS_OK;
