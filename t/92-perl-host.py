@@ -69,6 +69,17 @@ def _clean_host_state() -> None:
     testapi.set_var("PERL_HOST_VAR", "from_python")
 
 
+def test_load_main_sends_an_absolute_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    main = tmp_path / "main.pm"
+    main.write_text("1;\n", encoding="utf-8")
+    host = perl_host.PerlHost(casedir=tmp_path)
+    sent: dict[str, object] = {}
+    monkeypatch.setattr(host, "request", lambda payload: sent.update(payload) or {"status": "ok"})
+    monkeypatch.chdir(tmp_path)
+    assert host.load_main("main.pm") == {"status": "ok"}
+    assert sent["path"] == str(main.resolve())
+
+
 def test_start_keeps_the_harness_helper_modules_loadable(monkeypatch: pytest.MonkeyPatch) -> None:
     recorded: list[list[str]] = []
 

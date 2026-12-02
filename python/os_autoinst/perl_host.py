@@ -513,7 +513,10 @@ class PerlHost:
 
     def load_main(self, main_path: str | Path) -> dict[str, object]:
         """Load main.pm in the Perl child, running its loadtest calls over RPC."""
-        return self.request({"cmd": "load_main", "path": str(main_path)})
+        path = Path(main_path)
+        if path.is_file():
+            path = path.resolve()
+        return self.request({"cmd": "load_main", "path": str(path)})
 
     def load_module(self, script: str) -> dict[str, object]:
         """Load and compile one Perl test module in the child."""
