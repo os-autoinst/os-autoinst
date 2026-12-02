@@ -69,15 +69,16 @@ targets:
 
 build_base_requires:
   gcc-c++:
+  libturbojpeg0:
   perl(Pod::Html):
   pkg-config:
   pkgconfig(fftw3):
   pkgconfig(sndfile):
-  pkgconfig(theoraenc):
   '%opencv_require':
 
 build_requires:
   '%build_base_requires':
+  cargo:
   cmake:
   ninja:
 
@@ -201,6 +202,7 @@ test_requires:
 
 main_requires:
   git-core:
+  libturbojpeg0:
   openssh-clients:
   perl(Cwd):
   perl(B::Deparse):
@@ -273,6 +275,7 @@ main_requires:
   perl(version):
   perl(warnings):
   perl-base:
+  python3-paramiko:
   rsync:
   sshpass:
   iproute2:

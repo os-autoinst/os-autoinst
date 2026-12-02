@@ -14,6 +14,10 @@ jobs:
       image: registry.opensuse.org/devel/openqa/containers/os-autoinst_dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - name: Install the Rust toolchain the build requires
+        # The CI image predates the Rust leaf tools; zypper exits 106 when the image's
+        # devel_openQA repository is unreachable while the install itself succeeds.
+        run: zypper -n in cargo || test $? = 106
       - name: make test-local
         run: |
           git config --global --add safe.directory '*'

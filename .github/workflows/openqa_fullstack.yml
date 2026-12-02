@@ -34,6 +34,10 @@ jobs:
         run: sudo -u "$TEST_USER" git clone --depth 1 https://github.com/os-autoinst/openQA.git ../openQA
       - name: Install node modules
         run: sudo -u "$TEST_USER" make -C ../openQA node_modules
+      - name: Install the Rust toolchain the build requires
+        # The CI image predates the Rust leaf tools; zypper exits 106 because the image's
+        # devel_openQA repository is unreachable while the install itself succeeds.
+        run: zypper -n in cargo || test $? = 106
       - name: Build os-autoinst
         run: sudo -u "$TEST_USER" make symlinks
       - name: Run unit tests

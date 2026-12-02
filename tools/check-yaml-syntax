@@ -1,7 +1,9 @@
 #!/bin/sh -e
+# Vendored Rust crates carry their own CI workflows; linting them is not ours to fix.
+skip='^rust/vendor/'
 # fall back to find if there is no git, e.g. in package builds
-# shellcheck disable=SC2046
-"${1:-yamllint}" --strict $(git ls-files "*.yml" "*.yaml" 2> /dev/null || find . -name '*.y*ml')
+files=$(git ls-files "*.yml" "*.yaml" 2> /dev/null || find . -name '*.y*ml')
+printf '%s\n' "$files" | grep -v "$skip" | xargs --no-run-if-empty "${1:-yamllint}" --strict
 
 # A workflow without top-level permissions inherits the repository default, so a
 # job added later starts with whatever that grants until someone sets a fallback

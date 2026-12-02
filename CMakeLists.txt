@@ -122,16 +122,42 @@ find_package(OpenCV REQUIRED)
 include(warnings)
 
 # build and install tools/libraries in sub directories
-add_subdirectory(debugviewer)
-add_subdirectory(snd2png)
 add_subdirectory(ppmclibs)
 add_subdirectory(doc)
 add_subdirectory(systemd)
 
-# build and install videoencoder
-add_executable(videoencoder videoencoder.cpp)
-target_use_pkg_config_module(videoencoder "theoraenc>=1.1")
-install(TARGETS videoencoder RUNTIME DESTINATION "${OS_AUTOINST_DATA_DIR}")
+# build the Rust leaf tools (videoencoder, snd2png) and install them next to the Perl modules
+find_program(CARGO_PATH cargo)
+if (NOT CARGO_PATH)
+    message(FATAL_ERROR "cargo is required to build videoencoder and snd2png")
+endif ()
+set(RUST_TARGET_DIR "${CMAKE_BINARY_DIR}/rust" CACHE PATH "cargo target directory for the Rust workspace")
+set(RUST_RELEASE_DIR "${RUST_TARGET_DIR}/release")
+add_custom_target(
+    rust-tools ALL
+    COMMENT "Building Rust leaf tools"
+    COMMAND "${CARGO_PATH}" build --release --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml" --target-dir "${RUST_TARGET_DIR}"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    BYPRODUCTS "${RUST_RELEASE_DIR}/videoencoder" "${RUST_RELEASE_DIR}/snd2png"
+)
+install(PROGRAMS "${RUST_RELEASE_DIR}/videoencoder" "${RUST_RELEASE_DIR}/snd2png" DESTINATION "${OS_AUTOINST_DATA_DIR}")
+
+# debugviewer is a Python module shipped with a generated launcher
+set(DEBUGVIEWER_LAUNCHER "${CMAKE_BINARY_DIR}/debugviewer-launcher")
+file(WRITE "${DEBUGVIEWER_LAUNCHER}" "#!/usr/bin/env python3
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'python'))
+sys.path.insert(0, '${CMAKE_CURRENT_SOURCE_DIR}/python')
+
+from os_autoinst.debugviewer import main
+
+sys.exit(main())
+")
+install(PROGRAMS "${DEBUGVIEWER_LAUNCHER}" DESTINATION "${OS_AUTOINST_DATA_DIR}")
+install(FILES python/os_autoinst/__init__.py python/os_autoinst/debugviewer.py
+    DESTINATION "${OS_AUTOINST_DATA_DIR}/python/os_autoinst")
 
 # allow symlinking created executables into source directory
 # note: This target is supposed to be used for making a development environment. The symlinks will
@@ -140,9 +166,9 @@ get_filename_component(SRC_DIR "${CMAKE_SOURCE_DIR}" REALPATH)
 get_filename_component(BIN_DIR "${CMAKE_BINARY_DIR}" REALPATH)
 if (NOT SRC_DIR STREQUAL BIN_DIR)
     set(OUT_OF_SOURCE_TREE_BUILD_COMMANDS
-        COMMAND ln -fs $<TARGET_FILE:videoencoder> "${CMAKE_CURRENT_SOURCE_DIR}/videoencoder"
-        COMMAND ln -fs $<TARGET_FILE:snd2png> "${CMAKE_CURRENT_SOURCE_DIR}/snd2png/snd2png"
-        COMMAND ln -fs $<TARGET_FILE:debugviewer> "${CMAKE_CURRENT_SOURCE_DIR}/debugviewer/debugviewer"
+        COMMAND ln -fs "${RUST_RELEASE_DIR}/videoencoder" "${CMAKE_CURRENT_SOURCE_DIR}/videoencoder"
+        COMMAND ln -fs "${RUST_RELEASE_DIR}/snd2png" "${CMAKE_CURRENT_SOURCE_DIR}/snd2png/snd2png"
+        COMMAND ln -fs "${DEBUGVIEWER_LAUNCHER}" "${CMAKE_CURRENT_SOURCE_DIR}/debugviewer/debugviewer"
     )
     foreach (PYTHON_BINDING IN LISTS PYTHON_BINDINGS)
         list(APPEND OUT_OF_SOURCE_TREE_BUILD_COMMANDS
@@ -158,13 +184,15 @@ add_custom_target(
 add_custom_target(
     symlinks
     COMMENT "Symlinking created executables into source directory"
+    COMMAND chmod +x "${DEBUGVIEWER_LAUNCHER}"
+    COMMAND mkdir -p "${CMAKE_CURRENT_SOURCE_DIR}/debugviewer"
     COMMAND mkdir -p "${CMAKE_CURRENT_SOURCE_DIR}/ppmclibs/blib/arch/auto/tinycv"
     COMMAND mkdir -p "${CMAKE_CURRENT_SOURCE_DIR}/ppmclibs/blib/lib"
     COMMAND ln -fs "../../tinycv.pm" "${CMAKE_CURRENT_SOURCE_DIR}/ppmclibs/blib/lib/tinycv.pm"
     COMMAND ln -fs $<TARGET_FILE:tinycv> "${CMAKE_CURRENT_SOURCE_DIR}/ppmclibs/blib/arch/auto/tinycv/tinycv.so"
     ${OUT_OF_SOURCE_TREE_BUILD_COMMANDS}
 )
-add_dependencies(symlinks videoencoder snd2png debugviewer tinycv)
+add_dependencies(symlinks rust-tools tinycv)
 add_custom_target(
     prepare-dev-environment
     COMMENT "Preparing development environment (symlinks and container fonts)"
@@ -312,14 +340,3 @@ add_custom_target(
     COMMENT "Formatting all source code"
     DEPENDS tidy-cpp tidy-python tidy-perl
 )
-
-# add target to build Rust workspace
-find_program(CARGO_PATH cargo)
-if (CARGO_PATH)
-    add_custom_target(
-        rust-workspace ALL
-        COMMENT "Building Rust workspace"
-        COMMAND "${CARGO_PATH}" build --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml"
-        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    )
-endif ()
