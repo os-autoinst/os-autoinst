@@ -69,6 +69,20 @@ def _clean_host_state() -> None:
     testapi.set_var("PERL_HOST_VAR", "from_python")
 
 
+def test_start_keeps_the_harness_helper_modules_loadable(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorded: list[list[str]] = []
+
+    class FakeProcess:
+        pass
+
+    monkeypatch.setattr(perl_host.subprocess, "Popen", lambda cmd, **_kwargs: recorded.append(cmd) or FakeProcess())
+    host = perl_host.PerlHost(casedir="/cases")
+    monkeypatch.setattr(host, "_include_paths", lambda _forwarders: [])
+    host.start()
+    host.process = None
+    assert str(Path(perl_host.__file__).resolve().parents[2] / "t/lib") in recorded[0]
+
+
 def test_autotest_forwarder_routes_loadtest() -> None:
     source = perl_forwarders.render("autotest")
     assert "package autotest;" in source

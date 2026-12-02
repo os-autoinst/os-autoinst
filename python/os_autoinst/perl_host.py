@@ -292,6 +292,7 @@ class PerlHost:
         cmd = ["perl"]
         for path in self._include_paths(self.forwarder_dir.name):
             cmd.extend(["-I", path])
+        cmd.extend(["-I", str(Path(__file__).resolve().parents[2] / "t/lib")])
         cmd.extend(["-e", RUNNER])
 
         env = dict(os.environ)
