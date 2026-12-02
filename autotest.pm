@@ -8,6 +8,7 @@ use Mojo::Base -strict, -signatures;
 
 use bmwqemu;
 use Exporter 'import';
+use Fcntl qw(F_GETFD F_SETFD FD_CLOEXEC);
 use Feature::Compat::Try;
 use File::Basename;
 use Socket;
@@ -464,7 +465,52 @@ sub handle_sigterm ($sig) {    # uncoverable statement
     _exit(1);    # uncoverable statement
 }
 
+sub _autotest_implementation () {
+    return $ENV{OS_AUTOINST_IMPL_AUTOTEST} // $bmwqemu::vars{OS_AUTOINST_IMPL_AUTOTEST} // 'legacy';
+}
+
+sub _exec_python_autotest () {
+    exec 'python3', '-c', 'import sys; from os_autoinst.autotest import _child_main; sys.exit(_child_main())';
+    die "unable to exec Python autotest: $!";
+}
+
+sub start_python_process () {
+    my $child;
+    socketpair $child, $isotovideo, AF_UNIX, SOCK_STREAM, PF_UNSPEC
+      or die "socketpair: $!";
+
+    $child->autoflush(1);
+    $isotovideo->autoflush(1);
+
+    $process = process(sub {
+            close $child;
+            $SIG{TERM} = 'DEFAULT';
+            $SIG{INT} = 'DEFAULT';
+            $SIG{HUP} = 'DEFAULT';
+            $SIG{CHLD} = 'DEFAULT';
+            $0 = "$0: autotest";
+            my $flags = fcntl $isotovideo, F_GETFD, 0;
+            fcntl $isotovideo, F_SETFD, $flags & ~FD_CLOEXEC;
+            $ENV{OS_AUTOINST_AUTOTEST_FD} = fileno $isotovideo;
+            $ENV{OS_AUTOINST_WORKDIR} = Cwd::getcwd;
+            my $pythonpath = dirname(Cwd::abs_path(__FILE__)) . '/python';
+            $ENV{PYTHONPATH} = join ':', grep { defined && length } $pythonpath, $ENV{PYTHONPATH};
+            _exec_python_autotest();
+        },
+        sleeptime_during_kill => 0.1,
+        total_sleeptime_during_kill => 5,
+        blocking_stop => 1,
+        separate_err => 0,
+        set_pipes => 0,
+        internal_pipes => 0)->start;
+    $process->on(collected => sub { bmwqemu::diag '[' . __PACKAGE__ . '] python process exited: ' . shift->exit_status; });
+
+    close $isotovideo;
+    return ($process, $child);
+}
+
 sub start_process () {
+    return start_python_process() if _autotest_implementation() eq 'python';
     my $child;
     socketpair $child, $isotovideo, AF_UNIX, SOCK_STREAM, PF_UNSPEC
       or die "socketpair: $!";

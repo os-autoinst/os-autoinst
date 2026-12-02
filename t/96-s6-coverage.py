@@ -7,6 +7,7 @@ from __future__ import annotations
 import types
 
 import pytest
+from os_autoinst import autotest
 from os_autoinst.backend.base import Backend
 from os_autoinst.backend.consoles import ConsoleBackend
 from os_autoinst.backend.errors import LegacyConsoleError, UnknownCommandError
@@ -34,6 +35,7 @@ class FakeImage:
 
 
 def test_backend_assert_screen_helpers(monkeypatch, tmp_path):
+    monkeypatch.setattr(autotest, "isotovideo", None)
     backend = Backend({"CASEDIR": str(tmp_path)})
     monkeypatch.setattr(backend, "cont_vm", lambda: "resumed")
     assert backend.resume_vm() == "resumed"

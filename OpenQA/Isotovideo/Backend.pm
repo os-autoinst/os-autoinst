@@ -9,9 +9,26 @@ use backend::driver;
 use bmwqemu;
 use log qw(diag);
 
+# The registry resolves OS_AUTOINST_IMPL_BACKEND in isotovideo and writes it to vars.json, so
+# this process sees it in the variables; the environment wins for a manual override.
+sub backend_implementation ($env = \%ENV, $vars = \%bmwqemu::vars) {
+    my $implementation = $env->{OS_AUTOINST_IMPL_BACKEND} // $vars->{OS_AUTOINST_IMPL_BACKEND} // 'legacy';
+    if ($env->{OS_AUTOINST_PYTHON_BACKEND}) {
+        diag('OS_AUTOINST_PYTHON_BACKEND is deprecated, use OS_AUTOINST_IMPL_BACKEND=python');
+        $implementation = 'python';
+    }
+    return $implementation;
+}
+
 sub new ($class, @args) {
     $bmwqemu::vars{BACKEND} ||= 'qemu';
-    $bmwqemu::backend = backend::driver->new($bmwqemu::vars{BACKEND});
+    if (backend_implementation() eq 'python') {
+        require backend::python_driver;
+        $bmwqemu::backend = backend::python_driver->new($bmwqemu::vars{BACKEND});
+    }
+    else {
+        $bmwqemu::backend = backend::driver->new($bmwqemu::vars{BACKEND});
+    }
 
     path('os-autoinst.pid')->spew("$$");
     # might throw an exception

@@ -101,4 +101,25 @@ subtest 'Assert screen failure' => sub {
     unlike $log, qr/post_fail_hook failed/, 'post_fail_hook could be invoked';
 };
 
+subtest 'Python null backend' => sub {
+    local $ENV{OS_AUTOINST_IMPL_AUTOTEST} = 'legacy';
+    local $ENV{OS_AUTOINST_IMPL_BACKEND} = 'python';
+    local $ENV{OS_AUTOINST_IMPL_COMMANDS} = 'legacy';
+    local $ENV{OS_AUTOINST_IMPL_ISOTOVIDEO} = 'legacy';
+    my $null_dir = tempdir("$FindBin::Script-null-XXXX", TMPDIR => 1);
+    my $null_pool = path($null_dir, 'pool')->make_path;
+    my $null_product = path($null_dir, 'product')->make_path;
+    my $null_casedir = path($data_dir, 'tests');
+    my $null_needles = path($null_casedir, 'needles');
+    my $port = 20000 + int rand 20000;
+    my $log = qx{cd $toplevel_dir && $^X $toplevel_dir/isotovideo --workdir $null_pool BACKEND=null OS_AUTOINST_IMPL_BACKEND=python CASEDIR=$null_casedir PRODUCTDIR=$null_product NEEDLES_DIR=$null_needles SCHEDULE=tests/softfail_module QEMUPORT=$port --exit-status-from-test-results 2>&1};
+    is $? >> 8, 0, 'null backend run exits successfully';
+    like $log, qr/Component registry: OS_AUTOINST_IMPL_BACKEND=python/, 'null backend uses the Python implementation';
+    like $log, qr/scheduling softfail_module tests\/softfail_module\.pm/, 'softfail module scheduled';
+    like $log, qr/Test result \[testresults\/result-softfail_module\.json\] softfail/, 'softfail result recorded';
+    like $log, qr/backend shutdown state: 1/, 'null backend reports its shutdown state';
+    unlike $log, qr/Tests died:/, 'tests did not die';
+    unlike $log, qr/not implemented for class 'NullBackend'/, 'no null backend method raised not implemented';
+};
+
 done_testing();
