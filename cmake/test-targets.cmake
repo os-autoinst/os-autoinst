@@ -94,13 +94,29 @@ find_program(PYTEST_PATH pytest)
 if (PYTEST_PATH)
     add_test(
         NAME test-python-testsuite
-        COMMAND "${PYTEST_PATH}" -n auto -v --cov --cov-report=xml --cov-report=term-missing
+        # Keep this serial: t/93-lua-host.py, t/83b-qemu-backend-start.py and
+        # t/83b3-qemu-backend-lifecycle.py still have order-dependent state under -n auto.
+        COMMAND "${PYTEST_PATH}" -v --cov --cov-report=xml --cov-report=term-missing
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
     # The current python files are data/fake modules for other tests, not pytest-runnable tests themselves.
     # We set this to pass even if no tests are found, to avoid CI failure until real tests are added.
     # pytest returns exit code 5 when no tests are collected.
     set_tests_properties(test-python-testsuite PROPERTIES PASS_REGULAR_EXPRESSION "test session starts")
+endif ()
+
+find_program(CARGO_PATH cargo)
+if (CARGO_PATH)
+    add_test(
+        NAME test-cargo-test
+        COMMAND "${CARGO_PATH}" test --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml" --all-targets
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+    add_test(
+        NAME test-cargo-clippy
+        COMMAND "${CARGO_PATH}" clippy --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml" --all-targets -- -D warnings
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
 endif ()
 
 find_program(SHELLCHECK_PATH shellcheck)
@@ -209,7 +225,7 @@ if (COVER_PATH AND PROVE_PATH)
     add_custom_target(
         coverage-reset
         COMMENT "Resetting previously gathered Perl test suite coverage"
-        COMMAND rm -r "${CMAKE_CURRENT_BINARY_DIR}/cover_db"
+        COMMAND rm -rf "${CMAKE_CURRENT_BINARY_DIR}/cover_db"
     )
     add_custom_target(
         coverage

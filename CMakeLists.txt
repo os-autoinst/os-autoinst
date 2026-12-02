@@ -96,14 +96,6 @@ set(MISC_FILES
     dmidata/dump
     OpenQA/Qemu/hw_profiles.yaml
 )
-set(PYTHON_FILES
-    python/os_autoinst/__init__.py
-    python/os_autoinst/ipc.py
-    python/os_autoinst/log.py
-    python/os_autoinst/osutils.py
-    python/os_autoinst/state.py
-    python/os_autoinst/vars.py
-)
 set(PYTHON_BINDINGS
     lockapi
     mmapi
@@ -245,10 +237,6 @@ foreach (FILE ${PERL_FILES} ${MISC_FILES})
     get_filename_component(SUB_DIR ${FILE} DIRECTORY)
     install(FILES "${FILE}" DESTINATION "${OS_AUTOINST_DATA_DIR}/${SUB_DIR}")
 endforeach ()
-foreach (FILE ${PYTHON_FILES})
-    get_filename_component(SUB_DIR ${FILE} DIRECTORY)
-    install(FILES "${FILE}" DESTINATION "${OS_AUTOINST_DATA_DIR}/${SUB_DIR}")
-endforeach ()
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/install-target/cv.pm" DESTINATION "${OS_AUTOINST_DATA_DIR}")
 install(FILES "schema/Wheels-01.yaml" DESTINATION "${OS_AUTOINST_DATA_DIR}/schema")
 
@@ -324,3 +312,14 @@ add_custom_target(
     COMMENT "Formatting all source code"
     DEPENDS tidy-cpp tidy-python tidy-perl
 )
+
+# add target to build Rust workspace
+find_program(CARGO_PATH cargo)
+if (CARGO_PATH)
+    add_custom_target(
+        rust-workspace ALL
+        COMMENT "Building Rust workspace"
+        COMMAND "${CARGO_PATH}" build --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+endif ()

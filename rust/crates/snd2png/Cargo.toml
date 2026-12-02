@@ -1,0 +1,13 @@
+[package]
+name = "snd2png"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "snd2png"
+path = "src/main.rs"
+
+[dependencies]
+hound = "3.5"
+rustfft = "6.4"
+image = { version = "0.25", default-features = false, features = ["png", "pnm"] }

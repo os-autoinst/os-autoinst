@@ -1,6 +1,8 @@
 [tool.ruff]
 line-length = 120
 preview = true
+extend-exclude = ["rust/vendor"]
+force-exclude = true
 
 [tool.ruff.lint]
 # E, F: Standard pycodestyle and Pyflakes (default flake8)
