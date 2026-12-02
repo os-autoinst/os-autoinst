@@ -108,6 +108,7 @@ set(PYTHON_FILES
     python/os_autoinst/backend/errors.py
     python/os_autoinst/backend/screenshot.py
     python/os_autoinst/backend/serial.py
+    python/os_autoinst/backend/virt.py
     python/os_autoinst/console/__init__.py
     python/os_autoinst/console/base.py
     python/os_autoinst/console/registry.py

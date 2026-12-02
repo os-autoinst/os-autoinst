@@ -275,8 +275,7 @@ package_gates() {
                 t/80c-backend-console-serial.py t/81-console-registry.py t/82-qemu-builder.py \
                 t/82a-qemu-model.py t/82b-qemu-drive.py t/82c-qemu-proc-config.py \
                 t/82d-qemu-proc-images.py t/82e-qemu-qmp.py t/83-qemu-proc.py t/83a-qemu-backend.py \
-                t/85a-console-proxy.py t/95-isotovideo-command-handler.py t/96-s6-coverage.py \
-                t/96a-s6-autotest-coverage.py t/96b-s6-host-coverage.py
+                t/85a-console-proxy.py t/96-s6-coverage.py
             ;;
         s4-qemu)
             package_gates s4f || return 1
@@ -421,7 +420,8 @@ package_gates() {
             python_coverage_for "python/os_autoinst/isotovideo/__init__.py,python/os_autoinst/isotovideo/__main__.py,python/os_autoinst/isotovideo/cli.py,python/os_autoinst/isotovideo/command_handler.py,python/os_autoinst/isotovideo/dewebsockify.py,python/os_autoinst/isotovideo/driver.py,python/os_autoinst/isotovideo/exceptions.py,python/os_autoinst/isotovideo/llm_analysis.py,python/os_autoinst/isotovideo/needle_downloader.py,python/os_autoinst/isotovideo/runner.py,python/os_autoinst/isotovideo/utils.py" \
                 t/95-isotovideo-command-handler.py t/95a-isotovideo-utils.py t/95b-needle-downloader.py \
                 t/95c-llm-analysis.py t/95d-dewebsockify.py t/95e-isotovideo-driver.py \
-                t/95f-isotovideo-runner.py t/95g-ipc-replay.py t/95i-isotovideo-cli.py t/95j-isotovideo-cli-dispatch.py t/95k-debugviewer-path.py || return 1
+                t/95f-isotovideo-runner.py t/95g-ipc-replay.py t/95i-isotovideo-cli.py t/95j-isotovideo-cli-dispatch.py t/95k-debugviewer-path.py \
+                t/96-s6-coverage.py t/96a-s6-autotest-coverage.py t/96b-s6-host-coverage.py || return 1
             full_stack
             ;;
         s7)

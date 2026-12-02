@@ -9,6 +9,20 @@ import os
 import sys
 from pathlib import Path
 
+from os_autoinst.log_call import log_call, update_line_number
+
+__all__ = [
+    "diag",
+    "fctinfo",
+    "fctres",
+    "fctwarn",
+    "format_line",
+    "init_logger",
+    "log_call",
+    "modstate",
+    "update_line_number",
+]
+
 _CODES = {
     "reset": "\x1b[0m",
     "white": "\x1b[37m",

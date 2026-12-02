@@ -31,10 +31,14 @@ chdir $pool_dir;
 my $cleanup = scope_guard sub { chdir $Bin; undef $dir };
 
 my $casedir = path($data_dir, 'tests');
+my $qemu_port = 20000 + int rand 20000;
+my $vnc_port = 100 + int rand 900;
 path('vars.json')->spew(<<"EOV");
 {
    "ARCH" : "i386",
    "BACKEND" : "qemu",
+   "QEMUPORT" : $qemu_port,
+   "VNC" : $vnc_port,
    "QEMU" : "i386",
    "QEMU_NO_TABLET" : "1",
    "QEMU_NO_FDC_SET" : "1",
