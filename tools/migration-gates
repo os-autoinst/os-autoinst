@@ -35,7 +35,7 @@ packages=(
     s4-virt-defaults
     s4-vmware s4-s3270 s4-ssh s4-video-stream
     s4-vnc s4-virtio-terminal
-    s5 s5-forwards s6 s7
+    s5 s5-forwards s6 s7 s9
 )
 
 usage() {
@@ -428,6 +428,19 @@ package_gates() {
             style_gates || return 1
             compile_gate || return 1
             perl_tests "xt/05-pod.t xt/06-pod-coverage.t xt/27-make-update-deps.t xt/30-make.t"
+            ;;
+        s9)
+            style_gates || return 1
+            compile_gate || return 1
+            perl_tests "t/14-isotovideo.t t/29a-backend-python-driver.t" || return 1
+            run perl-tests-python-backend env OS_AUTOINST_IMPL_BACKEND=python \
+                make test-perl-testsuite TESTS="t/14-isotovideo.t" || return 1
+            pytest_gates t/87-needle.py t/92-perl-host.py t/95e-isotovideo-driver.py \
+                t/96a-s6-autotest-coverage.py t/103a-video-stream-frames.py t/106-vnc.py || return 1
+            full_stack || return 1
+            run full-stack-python env OS_AUTOINST_IMPL_AUTOTEST=python OS_AUTOINST_IMPL_BACKEND=python \
+                flock "$full_stack_lock" make test-perl-testsuite TESTS="t/99-full-stack.t" || return 1
+            python_coverage_for "python/os_autoinst/autotest.py,python/os_autoinst/isotovideo/driver.py,python/os_autoinst/console/video_frames.py,python/os_autoinst/console/vnc_native.py,python/os_autoinst/needle_image.py" t || return 1
             ;;
         *)
             printf 'FAIL unknown package: %s (see --list)\n' "$1" >&2
