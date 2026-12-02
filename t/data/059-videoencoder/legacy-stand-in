@@ -1,0 +1,14 @@
+#!/bin/sh
+# Copyright SUSE LLC
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Stands in for the removed legacy encoder by copying a recorded artefact, so the A/B
+# comparison runs on machines that no longer carry the C++ binary.
+set -eu
+output=
+for argument in "$@"; do
+    case $argument in
+        *.ogv) output=$argument ;;
+    esac
+done
+[ -n "$output" ] || exit 1
+cat "$LEGACY_ARTEFACT" > "$output"
