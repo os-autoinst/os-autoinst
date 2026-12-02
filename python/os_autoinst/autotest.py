@@ -201,7 +201,7 @@ def loadtest(
 
     fullname = f"{category}-{mod_name}"
     if script_path.suffix == ".pm" and _perl_host is not None:
-        test: BaseTest = _perl_module_test(script, category)
+        test: BaseTest = _perl_module_test(_host_script(script_path), category)
     elif script_path.suffix == ".lua":
         test = _lua_test(script_path, category)
     else:
@@ -316,8 +316,19 @@ def _lua_test(script_path: Path, category: str) -> BaseTest:
     return LuaTestProxy(category=category)
 
 
+def _host_script(script: str | Path, casedir: str | Path | None = None) -> str:
+    """Return the module path relative to the case directory the Perl host imports."""
+    base = Path(casedir) if casedir else Path(str(autoinst_vars.get_var("CASEDIR") or ""))
+    base_abs = (base if base.is_absolute() else Path.cwd() / base).absolute()
+    path_abs = (Path(script) if Path(script).is_absolute() else Path.cwd() / script).absolute()
+    try:
+        return str(path_abs.relative_to(base_abs))
+    except ValueError:
+        return str(script)
+
+
 def _perl_module_test(script: str, category: str) -> BaseTest:
-    response = _perl_host.load_module(script)  # type: ignore[attr-defined]
+    response = _perl_host.load_module(_host_script(script))  # type: ignore[attr-defined]
     if response.get("status") != "ok":
         msg = f"error on {script}: {response.get('message')}"
         raise RuntimeError(msg)

@@ -112,8 +112,8 @@ RUNNER = textwrap.dedent(
         }
         die "Can't locate $script in \@INC\n" unless $path;
         return if $loaded_modules{$path}++;
-        $script =~ m{(\w+)/([^/]+)\.pm$} or die "loadtest: script path '$script' does not match required pattern\n";
-        my $name = $2;
+        $script =~ m{([^/]+)\.pm$} or die "loadtest: script path '$script' does not match required pattern\n";
+        my $name = $1;
         my $dir = $path;
         $dir =~ s{/[^/]+$}{};
         open my $fh, '<', $path or die "Unable to open $path: $!";

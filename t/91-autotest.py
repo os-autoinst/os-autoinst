@@ -86,6 +86,14 @@ def test_query_isotovideo_and_pause(monkeypatch: pytest.MonkeyPatch) -> None:
     pair[1].close()
 
 
+def test_host_script_resolves_bare_module_names() -> None:
+    assert autotest._host_script("/cases/module1.pm", "/cases") == "module1.pm"
+    assert autotest._host_script("/cases/tests/module1.pm", "/cases") == "tests/module1.pm"
+    assert autotest._host_script("my_cases/tests/module1.pm", "my_cases") == "tests/module1.pm"
+    assert autotest._host_script("tests/module1.pm", "/cases") == "tests/module1.pm"
+    assert autotest._host_script("/outside/module1.pm", "/cases") == "/outside/module1.pm"
+
+
 def test_find_script_and_parse_test_path(tmp_path: Path) -> None:
     # wheels
     wheels_dir = tmp_path / "wheels"
