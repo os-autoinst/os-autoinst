@@ -385,7 +385,10 @@ subtest 'exceptions' => sub {
         stderr_like { autotest::loadtest('tests/exception.pm', name => 'exc'); autotest::run_all } qr{$stack.*$stepinfo}s, 'OpenQA::Exception::TestapiError produces step info and stack trace';
     };
     subtest 'perl die' => sub {
-        $stepinfo = qr{\[step:tests,exc,2\] tests/exception.pm:\d+};
+        %autotest::tests = ();
+        @autotest::testorder = ();
+        %autotest::scheduled_basenames = ();
+        $stepinfo = qr{\[step:tests,exc,1\] tests/exception.pm:\d+};
 
         $stack = qr{Test died: Illegal division by zero.*\n.*--- \# stack trace\n.*tests/exception.pm line \d+}s;
         local $ENV{PERL_DIE} = 1;

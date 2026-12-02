@@ -395,7 +395,7 @@ subtest 'input events' => sub {
     my ($cmds_fh, @cmds);
     my $console = consoles::video_stream->new(undef, {
             url => 'udp://@:5004',
-            input_cmd => "socat -lf /dev/null STDIO 'EXEC:yes ok!!CREATE:input-commands'",
+            input_cmd => q{sh -c ': > input-commands; while read -r cmd; do printf "%s\n" "$cmd" >> input-commands; echo ok; done'},
     });
     $console->backend($mock_backend);
     $console->activate;

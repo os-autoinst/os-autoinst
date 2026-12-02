@@ -804,22 +804,21 @@ subtest 'adjusting pipe size for external video encoder ' => sub {
         $bmwqemu::vars{XRES} = undef;
         $bmwqemu::vars{YRES} = undef;
     };
-    pipe my $dummy_r, my $dummy_w;
-    my $pipe_set_supported = fcntl $dummy_w, Fcntl::F_SETPIPE_SZ, 30000;
-    close $dummy_r;
-    close $dummy_w;
-
     my $video_encoders = $baseclass->{video_encoders} = {};
     $bmwqemu::vars{EXTERNAL_VIDEO_ENCODER_CMD} = 'true -o %OUTPUT_FILE_NAME% "trailing arg"';
     $bmwqemu::vars{XRES} = '100';
     $bmwqemu::vars{YRES} = '100';
-    stderr_like { ok $baseclass->_start_external_video_encoder_if_configured, 'video encoder started' } qr{Launching external video encoder}, 'message logged';
+    my $stderr = stderr_from { ok $baseclass->_start_external_video_encoder_if_configured, 'video encoder started' };
+    like $stderr, qr{Launching external video encoder}, 'message logged';
     my @video_encoder_pids = keys %$video_encoders;
     is scalar @video_encoder_pids, 1, 'one video encoder started';
     my $launched_video_encoder = $video_encoders->{$video_encoder_pids[0]};
     my $pipe_sz = fcntl $launched_video_encoder->{pipe}, Fcntl::F_GETPIPE_SZ, 0;
     subtest 'pipe size set' => sub {
-        ok $pipe_set_supported ? ($pipe_sz >= 100 * 100 * 3) : ($pipe_sz < 100 * 100 * 3), 'pipe size set';
+        # The kernel may already provide a pipe at least as large as requested even when resizing is
+        # not permitted (e.g. under pipe-user-pages pressure); accept the size it chose in that case.
+        my $resize_failed = $stderr =~ qr{Can't increase video encoder pipe size};
+        ok $resize_failed ? ($pipe_sz > 0) : ($pipe_sz >= 100 * 100 * 3), 'pipe size set';
     } or always_explain $pipe_sz;
 
     # now a bigger size to trigger a warning
