@@ -435,12 +435,20 @@ package_gates() {
             perl_tests "t/14-isotovideo.t t/29a-backend-python-driver.t" || return 1
             run perl-tests-python-backend env OS_AUTOINST_IMPL_BACKEND=python \
                 make test-perl-testsuite TESTS="t/14-isotovideo.t" || return 1
-            pytest_gates t/87-needle.py t/92-perl-host.py t/95e-isotovideo-driver.py \
-                t/96a-s6-autotest-coverage.py t/103a-video-stream-frames.py t/106-vnc.py || return 1
+            pytest_gates t/87-needle.py t/92-perl-host.py t/95a-isotovideo-utils.py \
+                t/95e-isotovideo-driver.py t/96a-s6-autotest-coverage.py \
+                t/103a-video-stream-frames.py t/106-vnc.py || return 1
             full_stack || return 1
             run full-stack-python env OS_AUTOINST_IMPL_AUTOTEST=python OS_AUTOINST_IMPL_BACKEND=python \
                 flock "$full_stack_lock" make test-perl-testsuite TESTS="t/99-full-stack.t" || return 1
-            python_coverage_for "python/os_autoinst/autotest.py,python/os_autoinst/isotovideo/driver.py,python/os_autoinst/console/video_frames.py,python/os_autoinst/console/vnc_native.py,python/os_autoinst/needle_image.py" t || return 1
+            python_coverage_for "python/os_autoinst/autotest.py,python/os_autoinst/isotovideo/driver.py,python/os_autoinst/isotovideo/utils.py,python/os_autoinst/console/video_frames.py,python/os_autoinst/console/vnc_native.py,python/os_autoinst/needle_image.py" \
+                t/87-needle.py t/91-autotest.py t/92-perl-host.py t/93-lua-host.py \
+                t/95a-isotovideo-utils.py t/95e-isotovideo-driver.py t/95f-isotovideo-runner.py \
+                t/95j-isotovideo-cli-dispatch.py t/95k-debugviewer-path.py \
+                t/96a-s6-autotest-coverage.py t/96b-s6-host-coverage.py \
+                t/103-video-stream-console.py t/103a-video-stream-frames.py \
+                t/103b-video-stream-input.py t/106-vnc.py t/106a-vnc-framebuffer.py \
+                t/106b-vnc-input.py || return 1
             ;;
         *)
             printf 'FAIL unknown package: %s (see --list)\n' "$1" >&2
