@@ -168,10 +168,17 @@ def test_autotest_loadtest_pm_lua_and_python_fallback(monkeypatch, tmp_path):
     py.write_text("def run(self):\n    pass\n", encoding="utf-8")
     vars.set_var("CASEDIR", str(tmp_path))
     host = MagicMock()
+    host.load_module.return_value = {"status": "ok"}
     host.test_flags.return_value = {}
     host.is_applicable.return_value = True
     monkeypatch.setattr(autotest, "_perl_host", host)
     assert autotest.loadtest("tests/sample.pm") is not None
+    broken = tmp_path / "tests" / "broken.pm"
+    broken.write_text("1;\n", encoding="utf-8")
+    host.load_module.return_value = {"status": "error", "message": "compile failed"}
+    with pytest.raises(RuntimeError, match=r"error on tests/broken\.pm: compile failed"):
+        autotest.loadtest("tests/broken.pm")
+    assert "broken" not in autotest.scheduled_basenames
     monkeypatch.setattr(autotest, "_perl_host", None)
     assert autotest.loadtest("tests/samplelua.lua") is not None
     assert autotest._python_test(py, "plain", "tests", "tests/plain.py") is not None

@@ -315,3 +315,45 @@ def test_framing_branches() -> None:
 
     host.sock = _Wire([b"\n", b'{"status":"done"}\n'])  # type: ignore[assignment]
     assert host.request({"cmd": "x"}) == {"status": "done"}
+
+
+def test_non_strict_probe_keeps_the_scheduled_modules(tmp_path: Path) -> None:
+    casedir = tmp_path / "case"
+    tests = casedir / "tests"
+    tests.mkdir(parents=True)
+    (tests / "non_strict_module.pm").write_text(
+        "use base 'basetest';\nuse testapi;\nsub run ($) { my $test = FOO; }\n1;\n", encoding="utf-8"
+    )
+    names = ("first", "second", "third", "fourth", "fifth")
+    for name in names:
+        (tests / f"{name}.pm").write_text(
+            f"use base 'basetest';\nuse testapi;\nsub run ($) {{ diag '{name}' }}\n1;\n", encoding="utf-8"
+        )
+    modules = "\n".join(f"autotest::loadtest 'tests/{name}.pm';" for name in names)
+    (casedir / "main.pm").write_text(
+        "use testapi;\n"
+        "set_var(ENABLE_MODERN_PERL_FEATURES => 1);\n"
+        "eval { autotest::loadtest 'tests/non_strict_module.pm' };\n"
+        "die 'was able to load module violating strictness' unless my $error = $@;\n"
+        'die "unexpected error: $error" unless $error =~ m{Bareword.*FOO.*non_strict_module\\.pm};\n'
+        f"{modules}\n"
+        "1;\n",
+        encoding="utf-8",
+    )
+    testapi.set_var("CASEDIR", str(casedir))
+    autotest.testorder.clear()
+    autotest.tests.clear()
+    autotest.scheduled_basenames.clear()
+    host = perl_host.PerlHost(casedir=casedir)
+    host.start()
+    try:
+        autotest._perl_host = host
+        assert autotest.load_main(casedir / "main.pm")["status"] == "ok"
+        assert [test.name for test in autotest.testorder] == list(names)
+        assert "non_strict_module" not in autotest.tests
+    finally:
+        autotest._perl_host = None
+        host.close()
+        autotest.testorder.clear()
+        autotest.tests.clear()
+        autotest.scheduled_basenames.clear()

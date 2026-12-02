@@ -198,12 +198,10 @@ def loadtest(
     if mod_name in scheduled_basenames and scheduled_basenames[mod_name] != abs_path:
         msg = f"The test module basename '{mod_name}' is already used by '{scheduled_basenames[mod_name]}'"
         raise RuntimeError(msg)
-    scheduled_basenames[mod_name] = abs_path
 
     fullname = f"{category}-{mod_name}"
     if script_path.suffix == ".pm" and _perl_host is not None:
-        _perl_host.load_module(script)  # type: ignore[attr-defined]
-        test: BaseTest = _perl_test_proxy(category)
+        test: BaseTest = _perl_module_test(script, category)
     elif script_path.suffix == ".lua":
         test = _lua_test(script_path, category)
     else:
@@ -218,6 +216,7 @@ def loadtest(
             log.fctwarn(msg)
             raise RuntimeError(msg) from err
 
+    scheduled_basenames[mod_name] = abs_path
     test.name = mod_name
     test.class_name = mod_name
     test.script = script
@@ -315,6 +314,14 @@ def _lua_test(script_path: Path, category: str) -> BaseTest:
                 raise RuntimeError(msg)
 
     return LuaTestProxy(category=category)
+
+
+def _perl_module_test(script: str, category: str) -> BaseTest:
+    response = _perl_host.load_module(script)  # type: ignore[attr-defined]
+    if response.get("status") != "ok":
+        msg = f"error on {script}: {response.get('message')}"
+        raise RuntimeError(msg)
+    return _perl_test_proxy(category)
 
 
 def _perl_test_proxy(category: str) -> BaseTest:
