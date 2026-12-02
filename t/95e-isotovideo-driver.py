@@ -123,16 +123,33 @@ def make_driver() -> driver.Driver:
     return instance
 
 
-def test_read_serial_and_extract_assets(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_read_serial(monkeypatch: pytest.MonkeyPatch) -> None:
     instance = make_driver()
     monkeypatch.setattr(instance, "send_json", lambda data: ["serial", 3])
     assert instance.read_serial(2) == ("serial", 3)
     monkeypatch.setattr(instance, "send_json", lambda data: "bad")
     assert instance.read_serial(None) == ("", 0)
-    calls: list[dict[str, object]] = []
-    monkeypatch.setattr(instance, "send_json", lambda data: calls.append(data))
+
+
+def test_extract_assets_uses_the_saved_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    extracted: list[dict[str, object]] = []
+    variables: list[dict[str, object]] = []
+
+    class FakeBackend:
+        def __init__(self, values: dict[str, object]) -> None:
+            variables.append(values)
+
+        def do_extract_assets(self, asset: dict[str, object]) -> None:
+            extracted.append(asset)
+
+    monkeypatch.setattr("os_autoinst.backend.base.Backend", FakeBackend)
+    vars.set_var("BACKEND", "qemu")
+    instance = make_driver()
+    instance.cmd_fd = None
+    instance.rsp_fd = None
     instance.extract_assets({"name": "x"})
-    assert calls[0]["cmd"] == "do_extract_assets"
+    assert variables == [vars.to_dict()]
+    assert extracted == [{"name": "x"}]
 
 
 def test_start_vm(monkeypatch: pytest.MonkeyPatch) -> None:

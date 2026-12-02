@@ -100,9 +100,11 @@ class Driver:
             return str(result[0]), int(result[1])
         return "", int(position or 0)
 
-    def extract_assets(self, asset: dict[str, object]) -> object:
-        """Ask the backend to extract one generated asset."""
-        return self.send_json({"cmd": "do_extract_assets", "arguments": asset})
+    def extract_assets(self, asset: dict[str, object]) -> object:  # ruff: ignore[no-self-use]
+        """Extract one generated asset from the saved state, after the child stopped."""
+        from os_autoinst.backend.base import Backend  # ruff: ignore[import-outside-top-level]
+
+        return Backend(runtime_vars.to_dict()).do_extract_assets(asset)
 
     def start_vm(self) -> int:
         """Publish backend.run, clear old screenshots and start the VM."""

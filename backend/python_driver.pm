@@ -44,6 +44,15 @@ sub _python_code () {
       . 'int(os.environ["OS_AUTOINST_BACKEND_RSPPIPE"]))';
 }
 
+sub _python_extract_code () {
+    return 'import json, os; from os_autoinst import vars; '
+      . 'vars.load_vars("vars.json"); '
+      . 'from os_autoinst.backend.base import Backend; '
+      . 'Backend(vars.to_dict()).do_extract_assets(json.loads(os.environ["OS_AUTOINST_ASSET_ARGS"]))';
+}
+
+sub _python_path () { return dirname(dirname(abs_path(__FILE__))) . '/python' }
+
 sub _clear_cloexec ($fh) {
     my $flags = fcntl $fh, F_GETFD, 0;
     fcntl $fh, F_SETFD, $flags & ~FD_CLOEXEC;
@@ -63,8 +72,7 @@ sub _exec_python ($self, $process) {
     $ENV{OS_AUTOINST_BACKEND_CMDPIPE} = fileno $cmd_in;
     $ENV{OS_AUTOINST_BACKEND_RSPPIPE} = fileno $rsp_out;
     $ENV{OS_AUTOINST_IMPL_CONSOLE_SUT} //= 'python' if $self->{backend_name} eq 'qemu';
-    my $pythonpath = dirname(dirname(abs_path(__FILE__))) . '/python';
-    $ENV{PYTHONPATH} = join ':', grep { defined && length } $pythonpath, $ENV{PYTHONPATH};
+    $ENV{PYTHONPATH} = join ':', grep { defined && length } _python_path(), $ENV{PYTHONPATH};
     backend::python_driver_child::exec_python(_python_code());
 }
 
@@ -94,7 +102,15 @@ sub start ($self) {
 
 sub extract_assets ($self, @args) { $self->{backend}->do_extract_assets(@args) }
 
-sub do_extract_assets ($self, $args) { $self->_send_json({cmd => 'do_extract_assets', arguments => $args}) }
+# The framework child exits on stop_vm, before the generated assets are uploaded, so the
+# saved qemu state is the contract like the in-process backend object of the Perl driver.
+sub do_extract_assets ($self, $args) {
+    local $ENV{PYTHONPATH} = join ':', grep { defined && length } _python_path(), $ENV{PYTHONPATH};
+    local $ENV{OS_AUTOINST_ASSET_ARGS} = to_json($args);
+    my $status = system 'python3', '-c', _python_extract_code();
+    die 'asset extraction failed with exit status ' . ($status >> 8) . "\n" if $status;
+    return;
+}
 
 sub read_serial ($self, $position) {
     my $rsp = $self->_send_json({cmd => 'read_serial', arguments => $position});

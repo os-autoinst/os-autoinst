@@ -281,6 +281,18 @@ subtest 'upload assets on demand even in failed jobs' => sub {
     like $log, qr/qemu-img.*foo.qcow2/, 'requested image is published even though the job failed';
     ok -e $pool_dir . '/assets_public/foo.qcow2', 'published image exists';
     ok !-e bmwqemu::STATE_FILE, 'no fatal error recorded' or die path(bmwqemu::STATE_FILE)->slurp;
+
+    subtest 'python backend' => sub {
+        path('assets_public/foo.qcow2')->remove if -e 'assets_public/foo.qcow2';
+        path(bmwqemu::STATE_FILE)->remove if -e bmwqemu::STATE_FILE;
+        local $ENV{OS_AUTOINST_IMPL_BACKEND} = 'python';
+        my $log = combined_from { isotovideo(
+                opts => "casedir=$data_dir/tests schedule=$module force_publish_hdd_1=foo.qcow2 qemu_no_kvm=1 arch=i386 backend=qemu qemu=i386 novideo=1", exit_code => 0) };
+        like $log, qr/Component registry: OS_AUTOINST_IMPL_BACKEND=python/, 'python backend selected';
+        like $log, qr/qemu-img.*foo.qcow2/, 'requested image is published after the backend stopped';
+        ok -e $pool_dir . '/assets_public/foo.qcow2', 'published image exists';
+        ok !-e bmwqemu::STATE_FILE, 'no fatal error recorded' or die path(bmwqemu::STATE_FILE)->slurp;
+    };
 };
 
 subtest 'load test success when casedir and productdir are relative path' => sub {
