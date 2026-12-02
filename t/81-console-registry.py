@@ -5,7 +5,7 @@
 import pytest
 from os_autoinst.backend.errors import ERR_NO_CONSOLE, BackendError, LegacyConsoleError
 from os_autoinst.console.base import Console
-from os_autoinst.console.registry import ConsoleRegistry, register_console
+from os_autoinst.console.registry import ConsoleRegistry, console_class, register_console
 
 
 class WorkingConsole(Console):
@@ -114,6 +114,12 @@ def make_registry(env, classes=None):
         },
         env=env,
     )
+
+
+def test_registered_console_class_lookup():
+    register_console("consoles::test-working", WorkingConsole)
+    assert console_class("consoles::test-working") is WorkingConsole
+    assert console_class("consoles::missing-class") is None
 
 
 def test_registry_lazy_and_errors():

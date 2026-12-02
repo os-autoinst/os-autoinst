@@ -133,6 +133,11 @@ def register_console(class_name: str, console_class: type[Console]) -> None:
     _CLASSES[class_name] = console_class
 
 
+def console_class(name: str) -> type[Console] | None:
+    """Return the registered Python console class for a Perl-style class name."""
+    return _CLASSES.get(name)
+
+
 def _env_suffix(name: str) -> str:
     return re.sub(r"[^A-Z0-9]", "_", name.upper())
 
