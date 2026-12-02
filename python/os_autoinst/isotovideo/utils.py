@@ -499,6 +499,16 @@ def _select_main(productdir: str, distri: object, casedir: str, schedule: object
     return None
 
 
+def _load_selected_main(main: Path | None) -> None:
+    """Load the selected main.pm and turn a host error into a schedule failure."""
+    if main is None:
+        return
+    response = autotest.load_main(main)
+    if response.get("status") != "ok":
+        msg = f"unable to load main.pm: {response.get('message')}"
+        raise RuntimeError(msg)
+
+
 def load_test_schedule() -> None:
     """Load main.pm or the modules named by SCHEDULE."""
     old_path = list(sys.path)
@@ -510,8 +520,7 @@ def load_test_schedule() -> None:
         main = _select_main(
             str(runtime_vars.get_var("PRODUCTDIR") or ""), runtime_vars.get_var("DISTRI"), casedir, schedule
         )
-        if main is not None:
-            autotest.load_main(main)
+        _load_selected_main(main)
     except Exception as err:
         state.serialize_state("tests", "unable to load main.pm, check the log for the cause (e.g. syntax error)")
         msg = f"{err}\n"

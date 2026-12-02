@@ -481,7 +481,7 @@ def test_load_test_schedule_main(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     main = tmp_path / "main.pm"
     main.write_text("", encoding="utf-8")
     loaded: list[Path] = []
-    monkeypatch.setattr(utils.autotest, "load_main", loaded.append)
+    monkeypatch.setattr(utils.autotest, "load_main", lambda path: loaded.append(path) or {"status": "ok"})
     vars.set_var("CASEDIR", str(tmp_path))
     vars.set_var("PRODUCTDIR", str(tmp_path))
     utils.load_test_schedule()
@@ -490,7 +490,7 @@ def test_load_test_schedule_main(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 
 def test_load_test_schedule_nested_and_relative(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     loaded: list[Path] = []
-    monkeypatch.setattr(utils.autotest, "load_main", loaded.append)
+    monkeypatch.setattr(utils.autotest, "load_main", lambda path: loaded.append(path) or {"status": "ok"})
     nested = tmp_path / "products" / "distri" / "main.pm"
     nested.parent.mkdir(parents=True)
     nested.write_text("", encoding="utf-8")
@@ -511,7 +511,7 @@ def test_load_test_schedule_nested_and_relative(monkeypatch: pytest.MonkeyPatch,
 
 def test_load_test_schedule_relative_productdir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     loaded: list[Path] = []
-    monkeypatch.setattr(utils.autotest, "load_main", loaded.append)
+    monkeypatch.setattr(utils.autotest, "load_main", lambda path: loaded.append(path) or {"status": "ok"})
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "main.pm").write_text("", encoding="utf-8")
     other = tmp_path / "other"

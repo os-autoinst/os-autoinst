@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from os_autoinst import autotest, perl_forwarders, perl_host, state, testapi
+from os_autoinst.isotovideo import utils
 
 SAMPLE_PM = textwrap.dedent(
     """
@@ -357,3 +358,37 @@ def test_non_strict_probe_keeps_the_scheduled_modules(tmp_path: Path) -> None:
         autotest.testorder.clear()
         autotest.tests.clear()
         autotest.scheduled_basenames.clear()
+
+
+def test_unguarded_broken_module_fails_the_schedule_load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    casedir = tmp_path / "case"
+    tests = casedir / "tests"
+    tests.mkdir(parents=True)
+    (tests / "broken.pm").write_text("sub run {\n", encoding="utf-8")
+    (casedir / "main.pm").write_text("use testapi;\nautotest::loadtest 'tests/broken.pm';\n1;\n", encoding="utf-8")
+    messages: list[tuple[object, object]] = []
+
+    def record(component: object, message: object, **_kwargs: object) -> None:
+        messages.append((component, message))
+
+    monkeypatch.setattr(state, "serialize_state", record)
+    testapi.set_var("CASEDIR", str(casedir))
+    testapi.set_var("PRODUCTDIR", str(casedir))
+    testapi.set_var("SCHEDULE", None)
+    autotest.testorder.clear()
+    autotest.tests.clear()
+    autotest.scheduled_basenames.clear()
+    host = perl_host.PerlHost(casedir=casedir)
+    host.start()
+    try:
+        autotest._perl_host = host
+        with pytest.raises(RuntimeError, match=r"unable to load main\.pm"):
+            utils.load_test_schedule()
+    finally:
+        autotest._perl_host = None
+        host.close()
+        autotest.testorder.clear()
+        autotest.tests.clear()
+        autotest.scheduled_basenames.clear()
+    assert autotest.testorder == []
+    assert messages == [("tests", "unable to load main.pm, check the log for the cause (e.g. syntax error)")]
