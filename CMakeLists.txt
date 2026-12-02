@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.17.0)
-project(os-autoinst CXX)
+project(os-autoinst LANGUAGES C)
 
 # list non-C++ source files
 set(DOC_FILES
@@ -14,6 +14,8 @@ set(PERL_FILES
     backend/baseclass.pm
     backend/console_proxy.pm
     backend/driver.pm
+    backend/python_driver.pm
+    backend/python_driver_child.pm
     backend/generalhw.pm
     backend/ipmi.pm
     backend/null.pm
@@ -96,6 +98,38 @@ set(MISC_FILES
     dmidata/dump
     OpenQA/Qemu/hw_profiles.yaml
 )
+set(PYTHON_FILES
+    python/os_autoinst/__init__.py
+    python/os_autoinst/backend/__init__.py
+    python/os_autoinst/backend/abstract.py
+    python/os_autoinst/backend/base.py
+    python/os_autoinst/backend/capture.py
+    python/os_autoinst/backend/consoles.py
+    python/os_autoinst/backend/errors.py
+    python/os_autoinst/backend/screenshot.py
+    python/os_autoinst/backend/serial.py
+    python/os_autoinst/console/__init__.py
+    python/os_autoinst/console/base.py
+    python/os_autoinst/console/registry.py
+    python/os_autoinst/ipc.py
+    python/os_autoinst/log.py
+    python/os_autoinst/osutils.py
+    python/os_autoinst/qemu/__init__.py
+    python/os_autoinst/qemu/blockdev.py
+    python/os_autoinst/qemu/builder.py
+    python/os_autoinst/qemu/controller.py
+    python/os_autoinst/qemu/drive.py
+    python/os_autoinst/qemu/mutparams.py
+    python/os_autoinst/qemu/network.py
+    python/os_autoinst/qemu/pflash.py
+    python/os_autoinst/qemu/proc.py
+    python/os_autoinst/qemu/qmp.py
+    python/os_autoinst/qemu/snapshot.py
+    python/os_autoinst/qemu/state.py
+    python/os_autoinst/qemu/storage.py
+    python/os_autoinst/state.py
+    python/os_autoinst/vars.py
+)
 set(PYTHON_BINDINGS
     lockapi
     mmapi
@@ -113,13 +147,7 @@ set(OS_AUTOINST_DOC_DIR "${CMAKE_INSTALL_DATAROOTDIR}/doc/packages/os-autoinst"
 set(SYSTEMD_SERVICE_DIR "lib/systemd/system"
     CACHE STRING "directory to install systemd service files to")
 
-# common dependency lookup
 set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake;${CMAKE_MODULE_PATH}")
-include(pkg-config)
-find_package(OpenCV REQUIRED)
-
-# configure flags regarding warnings
-include(warnings)
 
 # build and install tools/libraries in sub directories
 add_subdirectory(ppmclibs)
@@ -136,7 +164,8 @@ set(RUST_RELEASE_DIR "${RUST_TARGET_DIR}/release")
 add_custom_target(
     rust-tools ALL
     COMMENT "Building Rust leaf tools"
-    COMMAND "${CARGO_PATH}" build --release --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml" --target-dir "${RUST_TARGET_DIR}"
+    # only the binaries: the image core is built by the tinycv target in ppmclibs
+    COMMAND "${CARGO_PATH}" build --release --bins --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml" --target-dir "${RUST_TARGET_DIR}"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     BYPRODUCTS "${RUST_RELEASE_DIR}/videoencoder" "${RUST_RELEASE_DIR}/snd2png"
 )
@@ -262,6 +291,10 @@ foreach (PYTHON_BINDING IN LISTS PYTHON_BINDINGS)
     )
 endforeach ()
 foreach (FILE ${PERL_FILES} ${MISC_FILES})
+    get_filename_component(SUB_DIR ${FILE} DIRECTORY)
+    install(FILES "${FILE}" DESTINATION "${OS_AUTOINST_DATA_DIR}/${SUB_DIR}")
+endforeach ()
+foreach (FILE ${PYTHON_FILES})
     get_filename_component(SUB_DIR ${FILE} DIRECTORY)
     install(FILES "${FILE}" DESTINATION "${OS_AUTOINST_DATA_DIR}/${SUB_DIR}")
 endforeach ()

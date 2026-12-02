@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "os-autoinst-core",
     "crates/videoencoder",
     "crates/snd2png",
     "crates/debugviewer",
