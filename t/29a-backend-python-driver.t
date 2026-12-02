@@ -193,10 +193,12 @@ subtest 'asset extraction reports a failing one-shot process' => sub {
     path('vars.json')->spew('{"BACKEND":"nonexistent"}');
     my $driver = bless {}, 'backend::python_driver';
     my $error = '';
+    my $failed;
     combined_from {
-        eval { $driver->do_extract_assets({name => 'foo.qcow2', dir => 'assets_public'}) };
+        $failed = !eval { $driver->do_extract_assets({name => 'foo.qcow2', dir => 'assets_public'}); 1 };
         $error = $@;
     };
+    ok $failed, 'the extraction fails';
     like $error, qr/asset extraction failed with exit status [1-9][0-9]*/, 'the exit status is reported';
 };
 
