@@ -44,23 +44,24 @@ def gen_params(
     *,
     prefix: str = "-",
     no_quotes: bool = False,
-) -> None:
+) -> list[str]:
     """Append one prefixed option and its value unless the value is falsy."""
     if not parameter:
-        return
+        return params
     effective_prefix = prefix or "-"
     if isinstance(parameter, list):
         params.extend([f"{effective_prefix}{argument}", ",".join(map(str, parameter))])
-        return
+        return params
     text = str(parameter)
     if not no_quotes and re.search(r"\s", text):
         text = quote(text)
     params.extend([f"{effective_prefix}{argument}", text])
+    return params
 
 
-def dd_gen_params(params: list[str], argument: str, parameter: object = None) -> None:
+def dd_gen_params(params: list[str], argument: str, parameter: object = None) -> list[str]:
     """Append one double-dash option and its value."""
-    gen_params(params, argument, parameter, prefix="--")
+    return gen_params(params, argument, parameter, prefix="--")
 
 
 def run(*args: object) -> tuple[int, str]:
