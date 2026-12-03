@@ -82,7 +82,7 @@ EO_HEADER
                     diag "missing documentation for backend $backend variable $var";
                 }
                 else {
-                    fail "missing documentation for backend $backend variable $var, please update backend_vars";
+                    fail "missing documentation for backend $backend variable $var, please update backend_vars";    # uncoverable statement
                 }
             }
             my @var_docu = @{$documented_vars{$backend}{$var}};

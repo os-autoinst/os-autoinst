@@ -39,7 +39,6 @@ package basic_needle {
 
     sub has_property ($self, $property_name) { 0 }
 
-    sub get_property_value ($self, $property_name) { undef }
 
     sub from_paths ($needle_paths, @args) { [map { basic_needle->new($_, @args) } @$needle_paths] }
 }    # uncoverable statement
