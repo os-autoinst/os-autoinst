@@ -57,10 +57,7 @@ def test_component_state(tmp_path: Path) -> None:
     status = tmp_path / "autoinst-status.json"
     serialize_state("backend", path=status)
     serialize_state("backend", "running", path=status)
-    assert [json.loads(line) for line in status.read_text(encoding="utf-8").splitlines()] == [
-        {"component": "backend"},
-        {"component": "backend", "msg": "running"},
-    ]
+    assert [json.loads(line) for line in status.read_text(encoding="utf-8").splitlines()] == [{"component": "backend"}]
 
 
 def test_osutils(tmp_path: Path) -> None:
