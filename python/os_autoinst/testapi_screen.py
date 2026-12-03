@@ -142,6 +142,7 @@ def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int
         return found  # type: ignore[return-value]
 
     if rsp.get("timeout") and _handle_timeout_pause(cur, mustmatch, check, scaled, rsp):
+        autotest.query_isotovideo("backend_reload_needles", {})
         return _check_or_assert(mustmatch, check, timeout, no_wait)
 
     tags = rsp.get("tags") or []
