@@ -1,60 +1,48 @@
 # os-autoinst architecture
-This document gives an overview about the multi-process architecture of os-autoinst.
+
+This document gives an overview of the multi-process architecture of os-autoinst. The engine is
+implemented in Python; the image operations are implemented in Rust and exposed to Perl test code
+through a thin C XS binding.
 
 ## Process tree
+
 Once everything is running, the process tree looks like this:
 
-* **isotovideo**: spawns further processes, IO-loop for passing commands (main occupation), cleanup  
-  relevant files: `isotovideo`, `driver.pm`, `OpenQA/Isotovideo/Runner.pm`,
-                  `OpenQA/Isotovideo/CommandHandler.pm`, `needle.pm` (initial needle scan)
+* **isotovideo**: the Python CLI (`script/isotovideo` -> `python/os_autoinst/isotovideo/cli.py`),
+  spawns the other processes, runs the IO loop for passing commands and performs cleanup
+  - relevant files: `python/os_autoinst/isotovideo/{cli,runner,command_handler,driver,utils}.py`
 
-    * **backend**: spawns and handles backend (eg. qemu), receives commands from isotovideo IO-loop,
-                   handles the VNC connections, makes regular screenshots  
-      relevant files: `baseclass.pm` and derived, `console.pm` and derived, `needle.pm` (reloading,
-                      matching), `cv.pm`, `ppmclibs/*`
+    * **backend**: spawns and controls the backend (for example QEMU), handles the consoles and
+      captures screenshots
+      - relevant files: `python/os_autoinst/backend/*.py`, `python/os_autoinst/console/*.py`,
+        `python/os_autoinst/qemu/*.py`
 
         * **qemu** (for instance)
 
-        * **videoencoder**: encodes the Ogg Theora file  
-          relevant files: `videoencoder.cpp`
+        * **videoencoder**: encodes the Ogg Theora file
+          - relevant files: `rust/crates/videoencoder/`
 
-    * **autotest**: determines test order, runs test code and thus testapi functions, sends
-                    commands to isotovideo IO-loop (via `query_isotovideo`)  
-      relevant files: `autotest.pm`, `testapi.pm`, `console_proxy.pm`, `basetest.pm` and derived,
-                      `needle.pm` (needles are instantiated here as well)
+    * **autotest**: determines the test order, runs the test code and calls the test API
+      - relevant files: `python/os_autoinst/autotest.py`, `python/os_autoinst/testapi*.py`,
+        `python/os_autoinst/{basetest,distribution,needle}.py`
 
-    * **command server**: provides GET/POST HTTP routes and WS server, passes commands received via
-                          WS to isotovideo IO-loop  
-      relevant files: `commands.pm`, `OpenQA/Commands.pm`
+    * **Perl test-module host**: runs test modules written in Perl and forwards every test API call
+      to the Python autotest process (`python/os_autoinst/perl_host.py`, `lua_host.py`); the
+      `testapi`, `basetest`, `distribution`, `lockapi`, `mmapi`, `autotest`, `needle` and `osutils`
+      Perl modules are generated into a temporary directory at host start
+      - relevant files: `python/os_autoinst/perl_forwarders.py`
 
-### Further notes
-* The lists of relevant files has been reduced to the most important ones.
-* **isotovideo** starts everything and passes commands between the other processes.
-* All processes have an IO loop except **autotest**. The latter mainly executes the test code and
-  everything else reacts to it.
-* The command server is accessed by the openQA worker and livehandler and the SUT via
-  `autoinst_url`.
+    * **command server**: provides GET/POST HTTP routes and the WebSocket API used by the worker
+      - relevant files: `python/os_autoinst/commands*.py`
 
-### Details about IPC between main processes
-* **isotovideo**
-    * in `OpenQA::Isotovideo::Runner`: tokenless `read_json` from **autotest**, **backend**,
-      **command server**
-    * in `driver`: `send_json` and `read_json` pair *with* tokens to send/receive to/from
-      **backend**
-    * in `OpenQA::Isotovideo::CommandHandler`: `send_json` to send messages to **command server**
-    * in `OpenQA::Isotovideo::CommandHandler`: `send_json` to send messages to **backend**
-* **autotest**
-    * in `autotest`: `send_json` and `read_json` pair *with* tokens to send/receive to/from
-      **isotovideo**
-* **backend**
-    * in `baseclass:::check_socket`: tokenless `read_json` and optional `send_json` pair to handle
-      commands from **isotovideo** and send back result
-        * uses the multi-flag of `read_json` to handle multiple commands at once
-    * in `baseclass`: `send_json` in various places to send messages unrequested to **isotovideo**
-* **command server**
-    * in `commands`: tokenless `read_json` to handle commands from **isotovideo**
-        * uses the multi-flag of `read_json` to handle multiple commands at once
-    * in `commands::isotovideo_command`: `send_json` and `read_json` pair *without* tokens to
-      send messages to **isotovideo** and wait for a response
-    * in `OpenQA::Commands`: `send_json` to send messages from ws clients to **isotovideo** (which
-      might handle them directly or forward them to the backend)
+## Image core
+
+`ppmclibs/tinycv.xs` is a plain C XS shim over the `extern "C"` ABI of `rust/os-autoinst-core`. It
+still provides the `cv::` helpers and the `tinycv::Image` methods that Perl test code uses, while
+every image operation (decoding, matching, scaling, VNC framebuffer conversion) runs in Rust.
+
+## Removed legacy implementation
+
+The C++ image core, the Perl backends, consoles, orchestrator and test API bodies were removed once
+their replacements were the default. `OS_AUTOINST_IMPL_*` remains accepted for two openQA release
+cycles; selecting `legacy` runs the Python stack and prints a warning.

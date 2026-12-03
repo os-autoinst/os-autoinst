@@ -164,8 +164,9 @@ screenshot of the test run.
 # Develop test modules
 
 Individual test modules are written with one test module per file using
-the test API in Perl code. Experimental support for test modules in the
-Python programming language is provided.
+the test API. Test modules can be written in Perl or Python; the test API is
+implemented in Python and Perl test modules are bridged to it by the Perl
+test-module host.
 
 Find more details about how to write tests on
 <http://open.qa/docs/#_how_to_write_tests>
@@ -296,6 +297,10 @@ arguments to avoid that.
 Run all Perl tests (`*.t` files found within the `t` and `xt`
 directories): `make test-perl-testsuite`
 
+Run the Python test suite: `python3 -m pytest -q t`
+
+Run the Rust tests: `cargo test --offline --manifest-path rust/Cargo.toml --all-targets`
+
 Run individual tests by specifying them explicitly:
 `make test-perl-testsuite TESTS="t/15-logging.t t/28-signalblocker.t"`
 
@@ -326,7 +331,7 @@ Automatically tidy all perl files: `make tidy-perl`
 
 Tidy all changed perl files: `tools/tidyall --git`
 
-Tidy all files (C++, Python, Perl): `make tidy`
+Tidy all files (Python, Perl): `make tidy`
 
 Further notes:
 

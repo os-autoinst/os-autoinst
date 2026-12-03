@@ -6,6 +6,10 @@ to, and an executable check that reviewers can run to verify compliance.
 
 Target interface version: `OpenQA::Isotovideo::Interface::version` (v60).
 
+The checks run against the Python implementation; the Perl and C++ implementation they were
+originally written for was removed in seam F. `OpenQA::Isotovideo::Interface::version` stays in
+Perl because external test distributions read it.
+
 ---
 
 ## Clause 1: Worker/Engine
