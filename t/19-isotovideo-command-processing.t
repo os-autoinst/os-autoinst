@@ -127,6 +127,11 @@ subtest 'set pause at test' => sub {
     } qr/pausing test execution.*some test/, 'pausing logged';
     is $command_handler->reason_for_pause, 'reached module some test', 'reason for pause set when reaching module to pause on';
     is $command_handler->postponed_answer_fd, $answer_fd, 'answer postponed';
+    is $command_handler->pause_test_name, 'some test', 'pause at test kept for the status';
+
+    stderr_unlike {
+        $command_handler->process_command($answer_fd, {cmd => 'set_current_test', name => 'some test', full_name => 'some test'})
+    } qr/pausing/, 'a repeated set_current_test does not pause again';
 
     stderr_like {
         $command_handler->process_command($answer_fd, {cmd => 'set_pause_at_test', name => undef});

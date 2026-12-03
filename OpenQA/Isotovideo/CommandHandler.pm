@@ -300,13 +300,17 @@ sub _handle_command_set_current_test ($self, $response, @) {
             current_test_full_name => $full_test_name,
     });
 
+    my $paused_test_name = $self->{_paused_test_name};
     if ($pause_test_name
         && $test_name
         && $full_test_name
-        && ($pause_test_name eq $test_name || $pause_test_name eq $full_test_name))
+        && ($pause_test_name eq $test_name || $pause_test_name eq $full_test_name)
+        && (!defined $paused_test_name || $paused_test_name ne $test_name))
     {
         diag("isotovideo: pausing test execution of $pause_test_name because we're supposed to pause at this test module");
         $self->reason_for_pause('reached module ' . $pause_test_name);
+        # pause once per module: a re-delivered set_current_test must not pause again after resume
+        $self->{_paused_test_name} = $test_name;
     }
     $self->update_status_file;
     $self->_respond_ok_or_postpone_if_paused();
