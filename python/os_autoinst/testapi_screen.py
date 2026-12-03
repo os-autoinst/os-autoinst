@@ -59,6 +59,17 @@ def _tags_text(mustmatch: object) -> str:
     return str(mustmatch)
 
 
+def _report_timeout(mustmatch: object, check: int, timeout: float, rsp: dict[str, object]) -> bool:
+    """Report a screen timeout and return whether execution resumed and should retry."""
+    from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+
+    method = "check_screen" if check else "assert_screen"
+    tags = rsp.get("tags") or ([mustmatch] if isinstance(mustmatch, str) else mustmatch)
+    status_message = f"match={_tags_text(mustmatch)} timed out after {timeout} ({method})"
+    log.fctres(status_message)
+    return bool(autotest.query_isotovideo("report_timeout", {"tags": tags, "msg": status_message, "check": check}))
+
+
 def _write_screenshot(detail: object) -> None:
     """Write the backend's last screenshot under a recorded result name if missing."""
     from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
@@ -101,6 +112,9 @@ def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int
             _write_screenshot(detail)
         last_matched_needle = found  # type: ignore[assignment]
         return found  # type: ignore[return-value]
+
+    if rsp.get("timeout") and _report_timeout(mustmatch, check, scaled, rsp):
+        return _check_or_assert(mustmatch, check, timeout, no_wait)
 
     tags = rsp.get("tags") or []
     failed = rsp.get("failed_screens") or []
