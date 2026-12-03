@@ -109,7 +109,7 @@ def test_write_screenshot_saves_the_backend_image(tmp_path, monkeypatch: pytest.
 
 def test_assert_screen_timeout_pauses_and_retries(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_found: dict[str, object] = {"needle": {"name": "n1", "tags": ["on_prompt"]}}
-    responses: list[object] = [{"timeout": 1}, 1, {"found": fake_found}]
+    responses: list[object] = [{"timeout": 1}, 1, 1, {"found": fake_found}]
     calls: list[tuple[str, object]] = []
 
     def query(cmd, payload=None):
@@ -119,6 +119,7 @@ def test_assert_screen_timeout_pauses_and_retries(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(autotest, "query_isotovideo", query)
     monkeypatch.setattr(autotest, "get_current_test", lambda: None)
     assert testapi.assert_screen("on_prompt", timeout=5) == fake_found
+    assert any(call[0] == "is_configured_to_pause_on_timeout" for call in calls)
     timeout_call = next(call for call in calls if call[0] == "report_timeout")
     assert timeout_call[1]["msg"] == "match=on_prompt timed out after 5.0 (assert_screen)"
     assert timeout_call[1]["check"] == 0

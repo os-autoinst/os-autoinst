@@ -59,6 +59,28 @@ def _tags_text(mustmatch: object) -> str:
     return str(mustmatch)
 
 
+def _handle_timeout_pause(cur: object, mustmatch: object, check: int, timeout: float, rsp: dict[str, object]) -> bool:
+    """Record the final mismatch, report the timeout and return whether to retry."""
+    _prepare_timeout_pause(cur, mustmatch, check, rsp)
+    return _report_timeout(mustmatch, check, timeout, rsp)
+
+
+def _prepare_timeout_pause(cur: object, mustmatch: object, check: int, rsp: dict[str, object]) -> None:
+    """Record the final mismatch before pausing so the needle editor has its screen."""
+    from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+
+    if not autotest.query_isotovideo("is_configured_to_pause_on_timeout", {"check": check}):
+        return
+    failed = rsp.get("failed_screens") or []
+    final = failed[-1] if failed else None
+    if cur and isinstance(final, dict):
+        tags = rsp.get("tags") or ([mustmatch] if isinstance(mustmatch, str) else mustmatch)
+        detail = cur.record_screenfail(  # type: ignore[attr-defined]
+            needles=final.get("candidates"), tags=tags, result="unk", frame=final.get("frame")
+        )
+        _write_screenshot(detail)
+
+
 def _report_timeout(mustmatch: object, check: int, timeout: float, rsp: dict[str, object]) -> bool:
     """Report a screen timeout and return whether execution resumed and should retry."""
     from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
@@ -113,7 +135,7 @@ def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int
         last_matched_needle = found  # type: ignore[assignment]
         return found  # type: ignore[return-value]
 
-    if rsp.get("timeout") and _report_timeout(mustmatch, check, scaled, rsp):
+    if rsp.get("timeout") and _handle_timeout_pause(cur, mustmatch, check, scaled, rsp):
         return _check_or_assert(mustmatch, check, timeout, no_wait)
 
     tags = rsp.get("tags") or []
