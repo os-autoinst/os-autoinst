@@ -10,7 +10,7 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, unquote
 
 from os_autoinst import vars as runtime_vars
 from os_autoinst.commands_app import serve_websocket
@@ -158,9 +158,12 @@ def dispatch(app: CommandApp, request: Request) -> Response:
     """Route one request to its handler."""
     path = unquote(request.path)
     prefix = f"/{app.jobtoken}"
-    if not path.startswith(prefix + "/"):
-        return NOT_FOUND
-    route = path[len(prefix) :]
+    if app.jobtoken and app.jobtoken != "None":
+        if not path.startswith(prefix + "/"):
+            return NOT_FOUND
+        route = path[len(prefix) :]
+    else:
+        route = path
     routes = _GET_ROUTES if request.method == "GET" else _POST_ROUTES
     for pattern, handler in routes:
         match = re.fullmatch(pattern, route)
@@ -221,12 +224,12 @@ class CommandHandler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method: str) -> None:
         app = self.server.app
-        parsed = urlsplit(self.path)
-        if parsed.path == f"/{app.jobtoken}/ws":
+        path, _, query = self.path.partition("?")
+        if path == f"/{app.jobtoken}/ws" or (not app.jobtoken and path == "/ws"):
             self._serve_websocket(app)
             return
         body = self._read_body()
-        request = Request(method, parsed.path, parse_query(parsed.query), self.headers.get("Content-Type", ""), body)
+        request = Request(method, path, parse_query(query), self.headers.get("Content-Type", ""), body)
         self._respond(dispatch(app, request))
 
     def _serve_websocket(self, app: CommandApp) -> None:

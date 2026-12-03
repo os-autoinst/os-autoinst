@@ -1,263 +1,30 @@
-#!/usr/bin/perl
-# Copyright 2009-2013 Bernhard M. Wiedemann
+#!/usr/bin/env python3
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
-#
+"""Installable entry point for the Python os-autoinst orchestrator.
 
-=head1 NAME
+The implementation lives in ``python/os_autoinst/isotovideo``. The module path is
+derived from this file so the same script runs from the source tree and from the
+installed ``lib/os-autoinst/python`` layout without a ``PYTHONPATH``.
+"""
 
-isotovideo - test the given assets/ISOs
+from __future__ import annotations
 
-=head1 SYNOPSIS
+import os
+import sys
+from pathlib import Path
 
-isotovideo [OPTIONS] [TEST PARAMETERS]
+# configure_file() replaces this token with the packaged version string.
+_installed_version = "@OS_AUTOINST_VERSION_REPLACE@"
+if not _installed_version.startswith("@"):
+    os.environ.setdefault("OS_AUTOINST_VERSION", _installed_version)
 
-Parses command line parameters, vars.json and tests the given assets/ISOs.
+_root = Path(__file__).resolve().parent
+for _candidate in (_root / "python", _root.parent / "python", _root.parent / "lib/os-autoinst/python"):
+    if _candidate.is_dir() and str(_candidate) not in sys.path:
+        sys.path.insert(0, str(_candidate))
 
-=head1 OPTIONS
+from os_autoinst.isotovideo.cli import main  # noqa: E402
 
-=over 4
-
-=item B<-d, --debug>
-
-Enable direct output to STDERR instead of autoinst-log.txt
-
-=item B<--workdir=>
-
-isotovideo will chdir to that directory on startup
-
-=item B<--color=[yes|no]>
-
-Enable or disable color output explicitly. Defaults to "yes". Alternatively
-ANSI_COLORS_DISABLED or NO_COLOR can be set to any value to disable colors.
-
-=item B<-v, --version>
-
-Show the current program version and test API version
-
-=item B<-e, -?, --exit-status-from-test-results>
-
-isotovideo will exit with status 1 when a test module fails.
-
-=item B<-h, -?, --help>
-
-Show this help.
-
-=back
-
-=head1 TEST PARAMETERS
-
-All additional command line arguments specified in the C<key=value> format are
-parsed as test parameters which take precedence over the settings in the
-vars.json file. Lower case key names are transformed into upper case
-automatically for convenience.
-
-=head1 EXIT CODES
-
-=over 4
-
-=item B<0 - SUCCESS>
-
-isotovideo successfully executed a complete run. In the case of C<--exit-status-from-test-results> flag additionally all test modules passed or softfailed.
-
-=item B<1 - ERROR>
-
-An error ocurred during the test execution related to a test backend failure.
-
-=item B<100 - NO TEST MODULES SCHEDULED>
-
-No test module was scheduled.
-
-This exit code can only be reported when invoked with the
-C<--exit-status-from-test-results> flag.
-
-=item B<101 - TEST MODULES FAILED>
-
-At least one test module did not end with result "ok" or "softfail".
-
-This exit code can only be reported when invoked with the
-C<--exit-status-from-test-results> flag.
-
-=back
-
-=cut
-
-use Mojo::Base -strict, -signatures;
-use autodie ':all';
-no autodie 'kill';
-
-use constant {
-    EXIT_STATUS_OK => 0,
-    EXIT_STATUS_ERR => 1,
-};
-
-# Avoid "Subroutine JSON::PP::Boolean::(0+ redefined" warnings
-# Details: https://progress.opensuse.org/issues/90371
-use JSON::PP;
-
-use FindBin '$RealBin';
-
-my $installprefix;    # $bmwqemu::topdir
-
-BEGIN {
-    # the following line is modified during make install
-    $installprefix = undef;
-
-    my $topdir = "$RealBin/.." || '..';
-    $installprefix ||= $topdir;
-    unshift @INC, $installprefix;
-}
-
-use log qw(diag);
-use Feature::Compat::Try;
-use Getopt::Long;
-use Mojo::File qw(curfile);
-use Mojo::IOLoop::ReadWriteProcess::Session 'session';
-Getopt::Long::Configure('no_ignore_case');
-use OpenQA::Isotovideo::Interface;
-use OpenQA::Isotovideo::Runner;
-use OpenQA::Isotovideo::Utils qw(git_rev_parse spawn_debuggers handle_generated_assets);
-use OpenQA::Isotovideo::LLMAnalysis;
-
-my %options;
-
-# global exit status
-my $RETURN_CODE = EXIT_STATUS_ERR;
-
-# abstraction providing many helpers and function to run the select-loop
-my $runner;
-
-sub usage ($r) {
-    $RETURN_CODE = $r;
-    require Pod::Usage;
-    Pod::Usage::pod2usage($r);
-}
-
-sub _get_version_string () {
-    my $thisversion = git_rev_parse(curfile->dirname);
-    return "Current version is $thisversion [interface v$OpenQA::Isotovideo::Interface::version]";
-}
-
-sub version () {
-    print _get_version_string() . "\n";
-    $RETURN_CODE = EXIT_STATUS_OK;
-    exit 0;
-}
-
-sub handle_shutdown () {
-    # terminate/kill the command server and let it inform its websocket clients before
-    diag('isotovideo starting handle_shutdown');
-    $runner->stop_commands('test execution ended');
-    if ($runner->testfd) {
-        # unusual shutdown
-        $RETURN_CODE = EXIT_STATUS_ERR;    # uncoverable statement
-        CORE::close $runner->testfd;    # uncoverable statement
-        $runner->stop_autotest();    # uncoverable statement
-    }
-    my $clean_shutdown = $runner->handle_shutdown(\$RETURN_CODE);
-    bmwqemu::load_vars();    # read calculated variables from backend and tests
-    $RETURN_CODE = handle_generated_assets($runner->command_handler, $clean_shutdown) unless $RETURN_CODE;
-    OpenQA::Isotovideo::LLMAnalysis::run(bmwqemu::result_dir()) if $bmwqemu::vars{LLM_FAILURE_ANALYSIS};
-    diag 'isotovideo completed handle_shutdown: ' . ($RETURN_CODE ? 'failed' : 'done');
-}
-
-GetOptions(\%options, 'debug|d', 'workdir=s', 'color=s', 'help|h|?', 'version|v', 'exit-status-from-test-results|e') or usage(1);
-usage(0) if $options{help};
-version() if $options{version};
-
-session->enable;
-session->enable_subreaper;
-
-my $color = $options{color} // 'yes';
-# User setting has preference, see https://no-color.org/
-delete $ENV{NO_COLOR} if $color eq 'yes';
-# Term::ANSIColor honors this variable
-$ENV{ANSI_COLORS_DISABLED} = 1 if $color eq 'no';
-
-chdir $options{workdir} if $options{workdir};
-
-# make sure all commands coming from the backend will not be in the
-# developers's locale - but a defined english one. This is SUSE's
-# default locale
-$ENV{LC_ALL} = 'en_US.UTF-8';
-$ENV{LANG} = 'en_US.UTF-8';
-
-my %VALID_IMPLS = (legacy => 1, rust => 1, python => 1);
-my %COMPONENT_VALUES = (
-    VIDEOENCODER => {rust => 1},
-    SND2PNG => {rust => 1},
-    DEBUGVIEWER => {python => 1},
-);
-my %COMPONENT_DEFAULTS = (VIDEOENCODER => 'rust', SND2PNG => 'rust', DEBUGVIEWER => 'python');
-our %COMPONENT_IMPLS;
-
-sub resolve_component_registry (@args) {
-    for my $arg (@args) {
-        if ($arg =~ /^([[:alnum:]_\[\]\.]+)=(.+)/) {
-            my ($key, $val) = (uc $1, $2);
-            $bmwqemu::vars{$key} = $val;
-        }
-    }
-
-    my %components = map { $_ => 1 } qw(AUTOTEST BACKEND COMMANDS ISOTOVIDEO VIDEOENCODER SND2PNG DEBUGVIEWER);
-    for my $k (keys %ENV) {
-        if ($k =~ /^OS_AUTOINST_IMPL_([A-Z0-9_]+)$/) {
-            $components{$1} = 1;
-        }
-    }
-    for my $k (keys %bmwqemu::vars) {
-        if ($k =~ /^OS_AUTOINST_IMPL_([A-Z0-9_]+)$/) {
-            $components{$1} = 1;
-        }
-    }
-
-    for my $comp (sort keys %components) {
-        my $var_name = "OS_AUTOINST_IMPL_$comp";
-        my $val = $ENV{$var_name} // $bmwqemu::vars{$var_name} // $COMPONENT_DEFAULTS{$comp} // 'python';
-        my $allowed = $COMPONENT_VALUES{$comp} // \%VALID_IMPLS;
-        if (!$allowed->{$val}) {
-            die "FATAL: Invalid implementation for $var_name: '$val'. Must be one of: " . join(', ', sort keys %$allowed) . "\n";
-        }
-        $COMPONENT_IMPLS{$comp} = $val;
-        $bmwqemu::vars{$var_name} = $val;
-        diag("Component registry: $var_name=$val");
-    }
-    return \%COMPONENT_IMPLS;
-}
-
-sub get_component_impl ($component) {
-    my $comp = uc $component;
-    return $COMPONENT_IMPLS{$comp} // 'legacy';
-}
-
-try {
-    diag(_get_version_string());
-    resolve_component_registry(@ARGV);
-    $log::direct_output = $options{debug};    # enable debug default when started from a tty
-    $bmwqemu::topdir = $installprefix;
-    $runner = OpenQA::Isotovideo::Runner->new;
-    $runner->init(@ARGV);
-    for my $comp (keys %COMPONENT_IMPLS) {
-        $bmwqemu::vars{"OS_AUTOINST_IMPL_$comp"} = get_component_impl($comp);
-    }
-    try { bmwqemu::save_vars() } catch ($e) { };
-    spawn_debuggers;
-    $runner->handle_commands;
-    $RETURN_CODE = EXIT_STATUS_OK;
-    $runner->run;    # enter the main loop: process messages from autotest, command server and backend
-    $RETURN_CODE = $runner->exit_code_from_test_results if $options{'exit-status-from-test-results'};
-    handle_shutdown;
-}
-catch ($e) {
-    log::fctwarn $e, 'main';
-    bmwqemu::serialize_state(component => 'isotovideo', msg => $e);
-}
-
-END {
-    $runner->backend->stop if $runner and $runner->backend;
-    $runner and $runner->stop_commands('test execution ended through exception');
-    $runner and $runner->stop_autotest();
-    $RETURN_CODE //= 0;    # in case of early exit, e.g. help display
-    print "$$: EXIT $RETURN_CODE\n";
-    $? = $RETURN_CODE;
-}
+if __name__ == "__main__":
+    sys.exit(main())

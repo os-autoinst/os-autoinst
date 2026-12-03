@@ -201,6 +201,11 @@ def loadtest(
 
     fullname = f"{category}-{mod_name}"
     if script_path.suffix == ".pm" and _perl_host is not None:
+        response = _perl_host.load_module(_host_script(script_path))
+        if response.get("status") == "error":
+            msg = f"error on {script}: {response.get('message')}"
+            log.fctwarn(msg)
+            raise RuntimeError(msg)
         test: BaseTest = _perl_module_test(_host_script(script_path), category)
     elif script_path.suffix == ".lua":
         test = _lua_test(script_path, category)

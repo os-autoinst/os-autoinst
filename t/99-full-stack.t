@@ -27,13 +27,8 @@ note "pool dir: $pool_dir";
 
 $ENV{OS_AUTOINST_STORAGE_KEEP_FREE_RATIO} = 0;
 
-# The full-stack run exercises the Perl components; the Python subtest below and the
-# L2 matrix cover the Python stack.
-$ENV{OS_AUTOINST_IMPL_AUTOTEST} //= 'legacy';
-$ENV{OS_AUTOINST_IMPL_BACKEND} //= 'legacy';
-$ENV{OS_AUTOINST_IMPL_COMMANDS} //= 'legacy';
-$ENV{OS_AUTOINST_IMPL_ISOTOVIDEO} //= 'legacy';
-
+# The full stack runs on the Python implementation only; the legacy Perl
+# orchestrator no longer exists.
 chdir $pool_dir;
 my $cleanup = scope_guard sub { chdir $Bin; undef $dir };
 
@@ -67,7 +62,7 @@ path('vars.json')->spew(<<"EOV");
 EOV
 # create screenshots
 path('live_log')->touch;
-system "cd $toplevel_dir && perl $toplevel_dir/isotovideo --workdir $pool_dir -d 2>&1 | tee $pool_dir/autoinst-log.txt";
+system "cd $toplevel_dir && $toplevel_dir/isotovideo --workdir $pool_dir -d 2>&1 | tee $pool_dir/autoinst-log.txt";
 my $log = path('autoinst-log.txt')->slurp;
 my $version = -e "$toplevel_dir/.git" ? qr/[a-f0-9]+/ : 'UNKNOWN';
 like $log, qr/Current version is $version [interface v[0-9]+]/, 'version read from git';
@@ -109,17 +104,13 @@ subtest 'Assert screen failure' => sub {
 };
 
 subtest 'Python null backend' => sub {
-    local $ENV{OS_AUTOINST_IMPL_AUTOTEST} = 'legacy';
-    local $ENV{OS_AUTOINST_IMPL_BACKEND} = 'python';
-    local $ENV{OS_AUTOINST_IMPL_COMMANDS} = 'legacy';
-    local $ENV{OS_AUTOINST_IMPL_ISOTOVIDEO} = 'legacy';
     my $null_dir = tempdir("$FindBin::Script-null-XXXX", TMPDIR => 1);
     my $null_pool = path($null_dir, 'pool')->make_path;
     my $null_product = path($null_dir, 'product')->make_path;
     my $null_casedir = path($data_dir, 'tests');
     my $null_needles = path($null_casedir, 'needles');
     my $port = 20000 + int rand 20000;
-    my $log = qx{cd $toplevel_dir && $^X $toplevel_dir/isotovideo --workdir $null_pool BACKEND=null OS_AUTOINST_IMPL_BACKEND=python CASEDIR=$null_casedir PRODUCTDIR=$null_product NEEDLES_DIR=$null_needles SCHEDULE=tests/softfail_module QEMUPORT=$port --exit-status-from-test-results 2>&1};
+    my $log = qx{cd $toplevel_dir && $toplevel_dir/isotovideo --workdir $null_pool -d BACKEND=null CASEDIR=$null_casedir PRODUCTDIR=$null_product NEEDLES_DIR=$null_needles SCHEDULE=tests/softfail_module QEMUPORT=$port --exit-status-from-test-results 2>&1};
     is $? >> 8, 0, 'null backend run exits successfully';
     like $log, qr/Component registry: OS_AUTOINST_IMPL_BACKEND=python/, 'null backend uses the Python implementation';
     like $log, qr/scheduling softfail_module tests\/softfail_module\.pm/, 'softfail module scheduled';

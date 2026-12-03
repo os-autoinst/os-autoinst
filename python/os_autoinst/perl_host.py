@@ -146,9 +146,7 @@ RUNNER = textwrap.dedent(
         $run_args = $req->{run_args} if exists $req->{run_args};
         my $ok = eval {
             if ($req->{cmd} ne 'load_main' && $req->{class} && $req->{script}) {
-                my $name = $req->{class};
-                my $loaded = eval "package $name; require '$req->{script}'; 1";
-                die $@ unless $loaded;
+                _load_perl_module($req->{script});
             }
             if ($req->{cmd} eq 'load_main') {
                 require $req->{path};

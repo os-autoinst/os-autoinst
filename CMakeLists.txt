@@ -10,81 +10,14 @@ set(DOC_FILES
     doc/networking.md
 )
 set(PERL_FILES
-    autotest.pm
-    backend/baseclass.pm
-    backend/console_proxy.pm
-    backend/driver.pm
-    backend/python_driver.pm
-    backend/python_driver_child.pm
-    backend/generalhw.pm
-    backend/ipmi.pm
-    backend/null.pm
-    backend/pvm_hmc.pm
-    backend/qemu.pm
-    backend/s390x.pm
-    backend/spvm.pm
-    backend/svirt.pm
-    backend/vagrant.pm
-    backend/virt.pm
-    basetest.pm
     bmwqemu.pm
-    commands.pm
-    consoles/console.pm
-    consoles/ipmiSol.pm
-    consoles/localXvnc.pm
-    consoles/network_console.pm
-    consoles/s3270.pm
-    consoles/serial_screen.pm
-    consoles/sshIucvconn.pm
-    consoles/ssh_screen.pm
-    consoles/sshSerial.pm
-    consoles/sshVirtsh.pm
-    consoles/sshVirtshSUT.pm
-    consoles/sshX3270.pm
-    consoles/sshXtermIPMI.pm
-    consoles/sshXtermVt.pm
-    consoles/ttyConsole.pm
-    consoles/video_base.pm
-    consoles/video_stream.pm
-    consoles/virtio_terminal.pm
-    consoles/vnc_base.pm
-    consoles/VNC.pm
-    consoles/VMWare.pm
-    distribution.pm
-    lockapi.pm
     log.pm
-    mmapi.pm
     myjsonrpc.pm
-    needle.pm
     ocr.pm
-    OpenQA/Benchmark/Stopwatch.pm
-    OpenQA/Commands.pm
-    OpenQA/Exceptions.pm
-    OpenQA/Isotovideo/Backend.pm
-    OpenQA/Isotovideo/CommandHandler.pm
-    OpenQA/Isotovideo/Dewebsockify.pm
-    OpenQA/Isotovideo/Interface.pm
-    OpenQA/Isotovideo/LLMAnalysis.pm
-    OpenQA/Isotovideo/NeedleDownloader.pm
-    OpenQA/Isotovideo/Runner.pm
-    OpenQA/Isotovideo/Utils.pm
-    OpenQA/NamedIOSelect.pm
-    OpenQA/Qemu/BlockDevConf.pm
-    OpenQA/Qemu/BlockDev.pm
-    OpenQA/Qemu/ControllerConf.pm
-    OpenQA/Qemu/DriveController.pm
-    OpenQA/Qemu/DriveDevice.pm
-    OpenQA/Qemu/DrivePath.pm
-    OpenQA/Qemu/HWProfiles.pm
-    OpenQA/Qemu/MutParams.pm
-    OpenQA/Qemu/PFlashDevice.pm
-    OpenQA/Qemu/Proc.pm
-    OpenQA/Qemu/SnapshotConf.pm
-    OpenQA/Qemu/Snapshot.pm
-    OpenQA/Test/RunArgs.pm
-    osutils.pm
     signalblocker.pm
-    testapi.pm
+    OpenQA/Benchmark/Stopwatch.pm
+    OpenQA/Isotovideo/Interface.pm
+    OpenQA/Qemu/HWProfiles.pm
 )
 set(MISC_FILES
     consoles/icewm.cfg
@@ -247,15 +180,11 @@ add_custom_command(
     COMMAND mkdir -p "${CMAKE_CURRENT_BINARY_DIR}/install-target"
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/install-target"
 )
-add_custom_command(
-    COMMENT "Make install version of isotovideo"
-    COMMAND
-        sed -e "\"s,\\$$installprefix = undef\;,\\$$installprefix = '${CMAKE_INSTALL_PREFIX}/${OS_AUTOINST_DATA_DIR}'\;,\""
-            -e "\"s,my \\$$thisversion = \\(.*\\);,my \\$$thisversion = '${OS_AUTOINST_VERSION_REPLACE}';,\""
-        "${CMAKE_CURRENT_SOURCE_DIR}/script/isotovideo" > "${CMAKE_CURRENT_BINARY_DIR}/install-target/isotovideo"
-    DEPENDS "isotovideo" "CMakeLists.txt" "${CMAKE_CURRENT_BINARY_DIR}/install-target"
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/install-target/isotovideo"
-)
+# The launcher is a Python script; configure_file() only substitutes the packaged
+# version string so `--version` works without a .git directory.
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/install-target")
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/script/isotovideo"
+               "${CMAKE_CURRENT_BINARY_DIR}/install-target/isotovideo" @ONLY)
 add_custom_command(
     COMMENT "Make install version of cv.pm"
     COMMAND
@@ -265,8 +194,8 @@ add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/install-target/cv.pm"
 )
 add_custom_target(generate-install-versions ALL
-    COMMENT "Generate install version of isotovideo and cv.pm"
-    DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/install-target/isotovideo" "${CMAKE_CURRENT_BINARY_DIR}/install-target/cv.pm"
+    COMMENT "Generate install version of cv.pm"
+    DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/install-target/cv.pm"
 )
 
 # install non-C++ files

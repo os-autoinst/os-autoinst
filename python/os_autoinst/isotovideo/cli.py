@@ -70,6 +70,10 @@ def _root() -> Path:
 
 
 def _version_string(root: Path | None = None) -> str:
+    """Return the version line, preferring the packaged version over a git hash."""
+    packaged = os.environ.get("OS_AUTOINST_VERSION")
+    if packaged:
+        return f"Current version is {packaged} [interface v{INTERFACE_VERSION}]"
     from os_autoinst.isotovideo import utils  # ruff: ignore[import-outside-top-level]
 
     return f"Current version is {utils.git_rev_parse(root or _root())} [interface v{INTERFACE_VERSION}]"
