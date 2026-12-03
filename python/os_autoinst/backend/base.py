@@ -44,7 +44,8 @@ from os_autoinst.console.registry import ConsoleRegistry
 # The needle search uses the full reference image plus the area rectangle
 # because the Rust core scales the search window by the needle dimensions.
 # The margin follows backend/baseclass.pm: a full-screen search at every fifth
-# second and at the deadline, a small one for the intermediate checks.
+# second and at the deadline, a small one for the intermediate checks. The
+# result carries each match rectangle so testapi can click the matched target.
 
 _CURRENT = None
 FULL_SCREEN_SEARCH_FREQUENCY = int(os.environ.get("OS_AUTOINST_FULL_SCREEN_SEARCH_FREQUENCY", "5"))
@@ -174,29 +175,42 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
         for candidate in self.assert_screen_needles:
             if getattr(candidate, "unregistered", None):
                 continue
+            reference = candidate.get_image()
+            if reference is None:
+                continue
+            matched_areas: list[dict[str, object]] = []
             for area in getattr(candidate, "area", []):
-                if "ocr" in str(area.get("type", "")):
-                    continue
-                reference = candidate.get_image()
-                if reference is None:
+                if area.get("type") != "match":
                     continue
                 margin = int(area["margin"] + search_ratio * (SEARCH_REFERENCE_WIDTH - area["margin"]))
                 roi = core.Rect(int(area["xpos"]), int(area["ypos"]), int(area["width"]), int(area["height"]))
                 match = self.last_image.search(reference, roi, margin)
                 match_level = float(area.get("match") or DEFAULT_MATCH_LEVEL) / 100
-                if match is not None and match.similarity >= match_level:
-                    needle_data = candidate.to_json()
-                    for needle_area in needle_data.get("area", []):
-                        needle_area.pop("img", None)
-                    return {
-                        "found": {
-                            "needle": needle_data,
-                            "area": [],
-                            "error": 0,
-                            "json": candidate.file,
-                        },
-                        "frame": self.video_frame_number,
-                    }
+                similarity = match.similarity if match is not None else 0.0
+                matched_area: dict[str, object] = {
+                    "similarity": similarity,
+                    "x": match.x if match is not None else 0,
+                    "y": match.y if match is not None else 0,
+                    "w": int(area["width"]),
+                    "h": int(area["height"]),
+                    "result": "ok" if match is not None and similarity >= match_level else "fail",
+                }
+                if area.get("click_point"):
+                    matched_area["click_point"] = area["click_point"]
+                matched_areas.append(matched_area)
+            if matched_areas and all(matched_area["result"] == "ok" for matched_area in matched_areas):
+                needle_data = candidate.to_json()
+                for needle_area in needle_data.get("area", []):
+                    needle_area.pop("img", None)
+                return {
+                    "found": {
+                        "needle": needle_data,
+                        "area": matched_areas,
+                        "error": 0,
+                        "json": candidate.file,
+                    },
+                    "frame": self.video_frame_number,
+                }
         return None
 
     def reload_needles(self, args: dict[str, object] | None = None) -> None:

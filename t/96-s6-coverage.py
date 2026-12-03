@@ -32,7 +32,7 @@ class FakeNeedle:
 
 class FakeImage:
     def search(self, _reference, _roi, _margin):
-        return types.SimpleNamespace(similarity=1_000_000)
+        return types.SimpleNamespace(similarity=1_000_000, x=7, y=8)
 
 
 def test_backend_assert_screen_helpers(monkeypatch, tmp_path):
