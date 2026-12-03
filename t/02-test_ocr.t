@@ -17,9 +17,10 @@ BEGIN {
     $bmwqemu::vars{NEEDLES_DIR} = dirname(__FILE__) . '/data';
 }
 
-use needle;
 use cv;
 use ocr;
+use Mojo::File qw(path);
+use Mojo::JSON qw(decode_json);
 
 cv::init();
 require tinycv;
@@ -29,9 +30,15 @@ unless (which('tesseract')) {
     exit 0;    # uncoverable statement
 }
 
-stderr_like { needle::init } qr/loaded.*needles/, 'log output for needle init';
-my $img1 = tinycv::read(needle::needles_dir() . '/bootmenu.test.png');
-my $needle = needle->new('bootmenu-ocr.ref.json');
+my $img1 = tinycv::read(dirname(__FILE__) . '/data/bootmenu.test.png');
+my $needle_path = dirname(__FILE__) . '/data/bootmenu-ocr.ref.json';
+my $ref = decode_json(path($needle_path)->slurp);
+my $ref_image = tinycv::read($needle_path =~ s/\.json$/.png/r);
+my $needle = bless {
+    name => 'bootmenu-ocr',
+    png => $needle_path,
+    area => [map { {%$_, img => $ref_image} } grep { $_->{type} eq 'match' } @{$ref->{area}}]
+}, 'basic_needle';
 my $res;
 $res = $img1->search($needle);
 ok defined $res, 'ocr match 1';
@@ -47,6 +54,9 @@ ok defined $ocr, 'OCR area found' and
 
 done_testing;
 
+package basic_needle {
+    sub get_image ($self, $area = undef) { ($area // $self->{area}->[0])->{img} }
+}
 
 END {
     unlink 'ocr.png';

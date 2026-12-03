@@ -11,12 +11,10 @@ use Mojo::Util qw(getopt);
 use FindBin '$Bin';
 use lib "$Bin";
 use cv;
-use needle;
 
-# define a basic needle package; normally `needle` should inherit from this package
+# a minimal needle object for the search API; it does not need the Perl needle registry
 
 package basic_needle {
-    use base 'needle';
     use Mojo::File qw(path);
 
     sub new ($classname, $image_path, $match_level, $margin) {
@@ -26,9 +24,7 @@ package basic_needle {
             xpos => 0, ypos => 0, width => $image->xres, height => $image->yres,
             img => $image);
         my $self = {name => $name, png => $image_path, area => [\%area]};
-        bless $self, $classname;
-        $self->register;
-        return $self;
+        return bless $self, $classname;
     }
 
     sub get_image ($self, $area = undef) { ($area // $self->{area}->[0])->{img} }
