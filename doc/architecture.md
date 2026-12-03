@@ -35,6 +35,31 @@ Once everything is running, the process tree looks like this:
     * **command server**: provides GET/POST HTTP routes and the WebSocket API used by the worker
       - relevant files: `python/os_autoinst/commands*.py`
 
+## Retained Perl modules
+
+Six Perl modules stay live because their work has to happen inside the Perl process or cannot cross
+the JSON-RPC boundary. They are host internals, not part of the forwarded test API:
+
+- `bmwqemu.pm` — owns the tied `%vars`, the workdir JSON helpers and the one-shot state writer.
+  Perl code reads `%vars` directly, so a forwarder would pay one RPC per read and would not expose
+  the same tied hash.
+- `cv.pm` — loads the compiled `tinycv` binding and adjusts `@INC` for the build or installed tree.
+  Loading an XS library is a process-local operation.
+- `log.pm` — formats and writes log lines and owns the callbacks on hot paths such as `testapi::diag`
+  and distribution logging. Forwarding every line would add an RPC round trip per line.
+- `myjsonrpc.pm` — is the FD-based JSON-RPC transport itself, including token matching and
+  `SCM_RIGHTS`. Forwarding a transport call through that transport is circular, and file descriptors
+  are not JSON values.
+- `ocr.pm` — calls tesseract with a `tinycv`/`core.Image` object. Image objects do not cross JSON-RPC,
+  so the OCR caller stays next to the image binding.
+- `signalblocker.pm` — changes the POSIX signal mask of the current process. The Python process
+  cannot change the mask of its Perl host on its behalf.
+
+`OpenQA::Isotovideo::Interface` also stays: external distributions read its interface version.
+`OpenQA::Benchmark::Stopwatch` stays with the surviving Perl tests and the benchmark helpers. The
+modules that test distributions import (`testapi`, `basetest`, `distribution`, `lockapi`, `mmapi`,
+`autotest`, `needle`, `osutils`) are generated at host start and are not tracked as Perl bodies.
+
 ## Image core
 
 `ppmclibs/tinycv.xs` is a plain C XS shim over the `extern "C"` ABI of `rust/os-autoinst-core`. It
