@@ -18,16 +18,17 @@ def serialize_state(
     error: bool = False,
     path: Path | str = STATUS_FILE,
 ) -> None:
-    """Append one JSON record per call to the autoinst status file."""
+    """Write one status record unless the status file already exists."""
     if msg is not None and error:
         log.fctwarn(msg)
     if msg is not None and ERR_REMOTE_TERMINATED in msg:
+        return
+    target = Path(path)
+    if target.exists():
         return
     record: dict[str, object] = {"component": component}
     if msg is not None:
         record["msg"] = msg
     if error:
         record["error"] = True
-    with Path(path).open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, sort_keys=True) + "\n")
-        handle.flush()
+    target.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")

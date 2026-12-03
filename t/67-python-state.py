@@ -12,17 +12,19 @@ def _records(path: Path) -> list[dict[str, object]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
-def test_appends_one_json_object_per_line(tmp_path: Path) -> None:
+def test_writes_one_json_object(tmp_path: Path) -> None:
     status = tmp_path / "autoinst-status.json"
-    serialize_state("backend", path=status)
     serialize_state("backend", "started", path=status)
-    serialize_state("backend", path=status)
 
-    assert _records(status) == [
-        {"component": "backend"},
-        {"component": "backend", "msg": "started"},
-        {"component": "backend"},
-    ]
+    assert _records(status) == [{"component": "backend", "msg": "started"}]
+
+
+def test_keeps_an_existing_status_file(tmp_path: Path) -> None:
+    status = tmp_path / "autoinst-status.json"
+    status.write_text('{"status": "running"}\n', encoding="utf-8")
+    serialize_state("isotovideo", "received signal SIGTERM", error=True, path=status)
+
+    assert _records(status) == [{"status": "running"}]
 
 
 def test_default_path_is_in_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
