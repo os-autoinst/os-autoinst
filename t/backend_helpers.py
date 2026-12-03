@@ -5,7 +5,9 @@
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 
 import os
+from pathlib import Path
 
+from os_autoinst import core, needle
 from os_autoinst.backend import base as backend_base
 from os_autoinst.backend.base import Backend
 from os_autoinst.console.base import Console
@@ -121,3 +123,22 @@ class _TestBackend(Backend):
 def make_backend(monkeypatch, env=None, variables=None):
     monkeypatch.setattr(backend_base, "_CURRENT", None)
     return _TestBackend(variables or {}, registry=ConsoleRegistry({}, env=env or {}))
+
+
+def match_needle(monkeypatch, needles_dir: Path, needle_json: Path, screenshot: Path):
+    needle.set_needles_dir(needles_dir)
+    needle.reset_image_cache()
+    needle.needles.clear()
+    needle.tags.clear()
+    loaded = needle.Needle(needle_json)
+    assert loaded is not None
+    backend = make_backend(monkeypatch, variables={"XRES": 1024, "YRES": 768})
+    backend.last_image = core.Image.read(screenshot)
+    backend.set_tags_to_assert({"mustmatch": loaded.tags[0], "timeout": 30})
+    backend.assert_screen_deadline = 1030.0
+    monkeypatch.setattr("os_autoinst.backend.base.time.time", lambda: 1000.0)
+    response = backend.check_asserted_screen()
+    if not isinstance(response, dict):
+        return None
+    found = response.get("found")
+    return found if isinstance(found, dict) else None

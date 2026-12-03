@@ -5,8 +5,8 @@
 from pathlib import Path
 
 import pytest
-from backend_helpers import make_backend
-from os_autoinst import autotest, core, needle, testapi_mouse, testapi_screen
+from backend_helpers import make_backend, match_needle
+from os_autoinst import autotest, needle, testapi_mouse, testapi_screen
 from os_autoinst.console.vnc_base import VncBase
 
 FIXTURES = Path(__file__).parent / "data/059-x11-login"
@@ -38,22 +38,7 @@ def _reset_needle_state() -> None:
 
 
 def _match_needle(monkeypatch: pytest.MonkeyPatch, needle_json: Path, screenshot: Path) -> dict[str, object] | None:
-    needle.set_needles_dir(FIXTURES)
-    needle.reset_image_cache()
-    needle.needles.clear()
-    needle.tags.clear()
-    loaded = needle.Needle(needle_json)
-    assert loaded is not None
-    backend = make_backend(monkeypatch, variables={"XRES": 1024, "YRES": 768})
-    backend.last_image = core.Image.read(screenshot)
-    backend.set_tags_to_assert({"mustmatch": loaded.tags[0], "timeout": 30})
-    backend.assert_screen_deadline = 1030.0
-    monkeypatch.setattr("os_autoinst.backend.base.time.time", lambda: 1000.0)
-    response = backend.check_asserted_screen()
-    if not isinstance(response, dict):
-        return None
-    found = response.get("found")
-    return found if isinstance(found, dict) else None
+    return match_needle(monkeypatch, FIXTURES, needle_json, screenshot)
 
 
 def test_job_login_needle_reports_the_matched_rectangle(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -92,7 +77,7 @@ def test_click_lastmatch_presses_and_releases_the_login_link(monkeypatch: pytest
     assert found is not None
     backend = make_backend(monkeypatch, variables={"XRES": 1024, "YRES": 768})
     console = VncBase("sut", {})
-    console.mouse = {"x": -1, "y": -1}
+    console.mouse = {"x": 1022, "y": 766}
     vnc = RecordingVNC()
     console.vnc = vnc
     backend.current_console = console
@@ -105,4 +90,4 @@ def test_click_lastmatch_presses_and_releases_the_login_link(monkeypatch: pytest
     monkeypatch.setattr(testapi_mouse.time, "sleep", lambda _seconds: None)
     testapi_screen.last_matched_needle = found
     testapi_mouse.click_lastmatch()
-    assert vnc.pointer_events == [(0, 987, 118), (1, 987, 118), (0, 987, 118)]
+    assert vnc.pointer_events == [(0, 987, 118), (1, 987, 118), (0, 987, 118), (0, 1022, 766)]

@@ -5,10 +5,14 @@
 from __future__ import annotations
 
 import time
+from typing import TYPE_CHECKING
 
 from os_autoinst import autotest, testapi_screen
 from os_autoinst import vars as autoinst_vars
 from os_autoinst.testapi_screen import _calculate_clickpoint, assert_screen
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 CLICK_SLEEP = 0.15
 DCLICK_SLEEP = 0.10
@@ -102,24 +106,51 @@ def mouse_drag(  # ruff: ignore[too-many-arguments,too-many-positional-arguments
     autotest.query_isotovideo("backend_mouse_button", {"button": "left", "bstate": 0})
 
 
-def click_lastmatch(button: str = "left", **kwargs: object) -> None:
-    """Click at click point of last matched needle."""
+def _last_mouse_position() -> dict[str, object]:
+    """Return a copy of the pointer position before the click, or an empty mapping."""
+    response = autotest.query_isotovideo("backend_get_last_mouse_set")
+    return dict(response) if isinstance(response, dict) else {}
+
+
+def _park_mouse(position: dict[str, object], mousehide: int) -> None:
+    """Move the pointer back after a click so it cannot keep hover styles applied."""
+    if mousehide == -1:
+        return
+    x = position.get("x")
+    y = position.get("y")
+    if not mousehide and isinstance(x, int) and isinstance(y, int) and x > -1 and y > -1:
+        mouse_set(x, y)
+        return
+    mouse_hide()
+
+
+def _click_lastmatch(click: Callable[[str], None], button: str, point_id: str | None, mousehide: int) -> None:
     if not testapi_screen.last_matched_needle:
         return
-    x, y = _calculate_clickpoint(testapi_screen.last_matched_needle, kwargs.get("point_id"))  # type: ignore[arg-type]
+    position = _last_mouse_position()
+    x, y = _calculate_clickpoint(testapi_screen.last_matched_needle, point_id)
     mouse_set(x, y)
-    mouse_click(button)
+    click(button)
+    time.sleep(1)
+    _park_mouse(position, mousehide)
+
+
+def click_lastmatch(button: str = "left", point_id: str | None = None, mousehide: int = 0) -> None:
+    """Click at click point of last matched needle, then park the pointer away from it."""
+    _click_lastmatch(mouse_click, button, point_id, mousehide)
 
 
 def assert_and_click(
     mustmatch: object,
     button: str = "left",
     timeout: float | None = None,
+    point_id: str | None = None,
+    mousehide: int = 0,
     **kwargs: object,
 ) -> dict[str, object]:
     """Assert needle matches screen then click its designated point."""
     matched = assert_screen(mustmatch, timeout=timeout, **kwargs)
-    click_lastmatch(button, **kwargs)
+    _click_lastmatch(mouse_click, button, point_id, mousehide)
     return matched
 
 
@@ -127,13 +158,11 @@ def assert_and_dclick(
     mustmatch: object,
     button: str = "left",
     timeout: float | None = None,
+    point_id: str | None = None,
+    mousehide: int = 0,
     **kwargs: object,
 ) -> dict[str, object]:
     """Assert needle matches screen then double-click its designated point."""
     matched = assert_screen(mustmatch, timeout=timeout, **kwargs)
-    if not testapi_screen.last_matched_needle:
-        return matched
-    x, y = _calculate_clickpoint(testapi_screen.last_matched_needle, kwargs.get("point_id"))  # type: ignore[arg-type]
-    mouse_set(x, y)
-    mouse_dclick(button)
+    _click_lastmatch(mouse_dclick, button, point_id, mousehide)
     return matched
