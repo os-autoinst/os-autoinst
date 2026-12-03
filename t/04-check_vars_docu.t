@@ -34,8 +34,6 @@ my %backend_renames = (BASECLASS => 'Common', IKVM => 'IPMI');
 my %documented_vars = ();
 my %found_vars;
 my $error_found = 0;
-# ignore errors for now
-my $ignore_errors = 1;
 
 
 sub read_doc () {
@@ -78,12 +76,7 @@ EO_HEADER
             unless ($documented_vars{$backend}{$var}) {
                 $error_found = 1;    # uncoverable statement
                 $documented_vars{$backend}{$var} = ['', '', ''];    # uncoverable statement
-                if ($ignore_errors) {
-                    diag "missing documentation for backend $backend variable $var";
-                }
-                else {
-                    fail "missing documentation for backend $backend variable $var, please update backend_vars";    # uncoverable statement
-                }
+                fail "missing documentation for backend $backend variable $var, please update backend_vars";
             }
             my @var_docu = @{$documented_vars{$backend}{$var}};
             # Escape pipes for Markdown
@@ -118,6 +111,6 @@ read_doc;
 find(\&read_backend_pm, (BACKEND_DIR));
 # check if vars are properly documented and update data
 write_doc;
-$error_found = $ignore_errors ? 0 : $error_found;
+
 ok $error_found ? 0 : 1, 'No errors found';
 done_testing;
