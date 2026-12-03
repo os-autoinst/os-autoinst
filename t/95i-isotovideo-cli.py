@@ -159,46 +159,9 @@ def test_resolve_component_registry_global_sources(monkeypatch: pytest.MonkeyPat
     assert registry["BACKEND"] == "python"
 
 
-def test_python_stack_selected() -> None:
-    assert cli._python_stack_selected({"ISOTOVIDEO": "python", "AUTOTEST": "legacy", "BACKEND": "legacy"}) is True
-    assert cli._python_stack_selected({"AUTOTEST": "python", "BACKEND": "python"}) is True
-    assert cli._python_stack_selected({"AUTOTEST": "legacy", "BACKEND": "python"}) is False
-    assert cli._python_stack_selected({"AUTOTEST": "python", "BACKEND": "legacy"}) is False
-    assert cli._python_stack_selected({"AUTOTEST": "legacy", "BACKEND": "legacy"}) is False
+def test_legacy_selection_warns(capsys: pytest.CaptureFixture[str]) -> None:
+    cli._warn_legacy_selection({"AUTOTEST": "legacy", "BACKEND": "python"})
+
+    assert "running the Python stack instead of AUTOTEST" in capsys.readouterr().err
 
 
-def test_exec_legacy_missing_script(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(cli, "_root", lambda: tmp_path)
-    monkeypatch.setattr(cli.shutil, "which", lambda _name: None)
-    monkeypatch.delenv("OS_AUTOINST_LEGACY_ISOTOVIDEO", raising=False)
-    with pytest.raises(RuntimeError, match="legacy isotovideo script not found"):
-        cli._exec_legacy([])
-
-
-def test_exec_legacy_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    script = tmp_path / "legacy-isotovideo"
-    script.write_text("", encoding="utf-8")
-    calls: list[list[str]] = []
-    monkeypatch.setattr(
-        cli.subprocess, "run", lambda command, check: calls.append(command) or type("P", (), {"returncode": 7})()
-    )
-    monkeypatch.setattr(cli.shutil, "which", lambda _name: None)
-    monkeypatch.setenv("OS_AUTOINST_LEGACY_ISOTOVIDEO", str(script))
-    monkeypatch.setenv("PERL", "/custom/perl")
-    assert cli._exec_legacy(["--version"]) == 7
-    assert calls == [["/custom/perl", str(script), "--version"]]
-
-
-def test_exec_legacy_which_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    script = tmp_path / "installed-isotovideo"
-    script.write_text("", encoding="utf-8")
-    calls: list[list[str]] = []
-    monkeypatch.setattr(cli, "_root", lambda: tmp_path / "missing")
-    monkeypatch.setattr(
-        cli.subprocess, "run", lambda command, check: calls.append(command) or type("P", (), {"returncode": 5})()
-    )
-    monkeypatch.setattr(cli.shutil, "which", lambda name: str(script) if name == "isotovideo" else None)
-    monkeypatch.delenv("OS_AUTOINST_LEGACY_ISOTOVIDEO", raising=False)
-    monkeypatch.setenv("PERL", "")
-    assert cli._exec_legacy([]) == 5
-    assert calls == [["/usr/bin/perl", str(script)]]

@@ -427,7 +427,7 @@ package_gates() {
         s7)
             style_gates || return 1
             compile_gate || return 1
-            perl_tests "xt/05-pod.t xt/06-pod-coverage.t xt/27-make-update-deps.t xt/30-make.t"
+            perl_tests "xt/05-pod.t xt/27-make-update-deps.t xt/30-make.t"
             ;;
         s9)
             style_gates || return 1

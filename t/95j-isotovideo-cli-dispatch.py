@@ -224,15 +224,6 @@ def test_main_debug_and_exit_status(monkeypatch: pytest.MonkeyPatch) -> None:
     assert logged == [True]
 
 
-def test_main_legacy_hand_off_mock(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(
-        cli, "resolve_component_registry", lambda *_args, **_kwargs: {"AUTOTEST": "legacy", "BACKEND": "legacy"}
-    )
-    monkeypatch.setattr(cli, "_exec_legacy", lambda _argv: 9)
-    assert cli.main([]) == 9
-    assert "EXIT" not in capsys.readouterr().out
-
-
 def test_main_isoto_video_python_forces_stack(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
