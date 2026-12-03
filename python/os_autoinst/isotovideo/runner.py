@@ -254,6 +254,8 @@ class Runner:
                 key = match.group(1).upper()
                 runtime_vars.set_var(key, match.group(2))
                 log.diag(f"Setting forced test parameter {key} -> {match.group(2)}")
+        if not runtime_vars.get_var("BACKEND"):
+            runtime_vars.set_var("BACKEND", "qemu")
 
     def init(self, args: list[str] | None = None, registry: dict[str, str] | None = None) -> None:
         """Initialize variables, prepare the job and spawn autotest then the backend."""

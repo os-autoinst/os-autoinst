@@ -482,3 +482,11 @@ def test_ensure_valid_vars() -> None:
         runner._ensure_valid_vars()
     vars.set_var("CASEDIR", "/x")
     runner._ensure_valid_vars()
+
+
+def test_init_defaults_backend_to_qemu(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    vars.clear_vars()
+    runner.Runner()._init_bmwqemu([])
+
+    assert vars.get_var("BACKEND") == "qemu"
