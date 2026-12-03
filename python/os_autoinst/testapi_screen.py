@@ -79,6 +79,9 @@ def _prepare_timeout_pause(cur: object, mustmatch: object, check: int, rsp: dict
             needles=final.get("candidates"), tags=tags, result="unk", frame=final.get("frame")
         )
         _write_screenshot(detail, final.get("image"))
+        save = getattr(cur, "save_test_result", None)
+        if callable(save):
+            save()
 
 
 def _report_timeout(mustmatch: object, check: int, timeout: float, rsp: dict[str, object]) -> bool:

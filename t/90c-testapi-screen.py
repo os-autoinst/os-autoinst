@@ -134,6 +134,7 @@ def test_prepare_timeout_pause_writes_the_mismatch_image(tmp_path, monkeypatch: 
     testapi_screen._prepare_timeout_pause(cur, "on_prompt", 0, rsp)
     assert (tmp_path / "boot-9.png").read_bytes() == b"ppm-screen"
     assert cur.record_screenfail.call_args.kwargs["result"] == "unk"
+    assert cur.save_test_result.called
 
 
 def test_clickpoint() -> None:
