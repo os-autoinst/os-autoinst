@@ -213,7 +213,8 @@ def _handle_shutdown(runner: Runner, code: int) -> int:
     log.diag("isotovideo starting handle_shutdown")
     runner.stop_commands("test execution ended")
     if runner.testfd is not None:
-        code = EXIT_STATUS_ERR
+        if not getattr(runner, "eof_before_tests_done", False):
+            code = EXIT_STATUS_ERR
         with contextlib.suppress(AttributeError, OSError):
             runner.testfd.close()  # type: ignore[union-attr]
         runner.stop_autotest()

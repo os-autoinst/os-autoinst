@@ -10,6 +10,7 @@ import re
 import select
 import signal
 import sys
+import time
 import urllib.request
 from contextlib import suppress
 from pathlib import Path
@@ -27,6 +28,7 @@ EXIT_STATUS_ERR_FROM_TEST_RESULTS = 101
 ERR_NO_CASEDIR = "CASEDIR variable not set, unknown test case directory"
 ERR_NOT_INITIALIZED = "isotovideo: runner not initialized"
 ERR_NO_BACKEND_CREATED = "isotovideo: backend not created"
+AUTOTEST_DRAIN_TIMEOUT = 1.0
 
 
 def _write_stream(stream: object, data: bytes) -> None:
@@ -52,6 +54,8 @@ class Runner:
         self.cmd_srv_port: int | None = None
         self.testprocess: object = None
         self.testfd: object = None
+        self.eof_before_tests_done = False
+        self.eof_fds: set[int] = set()
         self.backend: driver.Driver | None = None
         self.command_handler: command_handler.CommandHandler | None = None
         self.loop = 1
@@ -73,21 +77,53 @@ class Runner:
             interleaved.clear()
             if handler.tags is not None:
                 handler.check_asserted_screen()
+        self._await_autotest_completion()
         handler.stop_command_processing()
         return EXIT_STATUS_OK
+
+    def _await_autotest_completion(self) -> None:
+        """Let a completion already queued on the command server reach the handler."""
+        handler = self.command_handler
+        if handler is None or not self.eof_before_tests_done or self.testfd is None:
+            return
+        deadline = time.monotonic() + AUTOTEST_DRAIN_TIMEOUT
+        while self.testfd is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            readers = [
+                fd for fd in (self.testfd, handler.cmd_srv_fd) if fd is not None and _fileno_of(fd) not in self.eof_fds
+            ]
+            if not readers:
+                return
+            ready, _, _ = select.select(readers, [], [], remaining)
+            if not ready:
+                return
+            for fd in ready:
+                self._read_response(ipc.read_json(fd), fd)
 
     def _process_readable(self, ready_for_read: list[object], _interleaved: list[list[object]]) -> None:
         for readable in ready_for_read:
             response = ipc.read_json(readable)  # type: ignore[arg-type]
             self._read_response(response, readable)
-            if response is None:
-                break
 
     def _read_response(self, response: object, fd: object) -> None:
         handler = self.command_handler
         if handler is None:
             return
         if response is None:
+            backend = self.backend
+            if (
+                fd is handler.backend_out_fd
+                and backend is not None
+                and backend.process is not None
+                and backend.process.poll() is None
+            ):
+                log.fctwarn("backend response channel reported EOF while the backend is still running")
+                return
+            if fd is self.testfd:
+                self.eof_before_tests_done = True
+            self.eof_fds.add(_fileno_of(fd))
             log.fctwarn(
                 f"THERE IS NOTHING TO READ {_fileno_of(fd)} {_fileno_of(self.testfd)} {_fileno_of(handler.cmd_srv_fd)}"
             )
