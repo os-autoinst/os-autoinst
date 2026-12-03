@@ -4,8 +4,14 @@
 
 from __future__ import annotations
 
+import time
+
 from os_autoinst import autotest, testapi_screen
+from os_autoinst import vars as autoinst_vars
 from os_autoinst.testapi_screen import _calculate_clickpoint, assert_screen
+
+CLICK_SLEEP = 0.15
+DCLICK_SLEEP = 0.10
 
 
 def mouse_hide(
@@ -20,19 +26,47 @@ def mouse_set(x: int, y: int) -> None:
     autotest.query_isotovideo("backend_mouse_set", {"x": x, "y": y})
 
 
-def mouse_click(button: str = "left", timeout: float | None = None) -> None:
-    """Send mouse click with specified button."""
-    autotest.query_isotovideo("backend_mouse_button", {"button": button, "action": "click", "timeout": timeout})
+def _hold_time(hold_time: float | None, variable: str, default: float) -> float:
+    """Resolve a click hold time from the argument, test variable or default."""
+    if hold_time is not None:
+        return hold_time
+    configured = autoinst_vars.get_var(variable)
+    return float(configured) if configured is not None else default
 
 
-def mouse_dclick(button: str = "left", timeout: float | None = None) -> None:
-    """Send mouse double-click with specified button."""
-    autotest.query_isotovideo("backend_mouse_button", {"button": button, "action": "dclick", "timeout": timeout})
+def _mouse_button(button: str, bstate: int) -> None:
+    """Send one button transition; consoles encode bstate, not click actions."""
+    autotest.query_isotovideo("backend_mouse_button", {"button": button, "bstate": bstate})
 
 
-def mouse_tclick(button: str = "left", timeout: float | None = None) -> None:
-    """Send mouse triple-click with specified button."""
-    autotest.query_isotovideo("backend_mouse_button", {"button": button, "action": "tclick", "timeout": timeout})
+def _click_sequence(button: str, hold: float, count: int) -> None:
+    """Press and release a button count times with the click sleep between."""
+    for click in range(count):
+        _mouse_button(button, 1)
+        time.sleep(hold)
+        _mouse_button(button, 0)
+        if click + 1 < count:
+            time.sleep(hold)
+
+
+def mouse_click(button: str = "left", hold_time: float | None = None) -> None:
+    """Press and release a mouse button, holding it for the click sleep."""
+    hold = _hold_time(hold_time, "DEFAULT_CLICK_SLEEP", CLICK_SLEEP)
+    _mouse_button(button, 1)
+    time.sleep(hold)
+    _mouse_button(button, 0)
+
+
+def mouse_dclick(button: str = "left", hold_time: float | None = None) -> None:
+    """Press and release a mouse button twice, matching testapi.pm."""
+    hold = _hold_time(hold_time, "DEFAULT_DCLICK_SLEEP", DCLICK_SLEEP)
+    _click_sequence(button, hold, 2)
+
+
+def mouse_tclick(button: str = "left", hold_time: float | None = None) -> None:
+    """Press and release a mouse button three times, matching testapi.pm."""
+    hold = _hold_time(hold_time, "DEFAULT_DCLICK_SLEEP", DCLICK_SLEEP)
+    _click_sequence(button, hold, 3)
 
 
 def mouse_drag(  # ruff: ignore[too-many-arguments,too-many-positional-arguments]
@@ -63,9 +97,9 @@ def mouse_drag(  # ruff: ignore[too-many-arguments,too-many-positional-arguments
 
     mouse_set(sx, sy)
 
-    autotest.query_isotovideo("backend_mouse_button", {"button": "left", "action": "down"})
+    autotest.query_isotovideo("backend_mouse_button", {"button": "left", "bstate": 1})
     mouse_set(ex, ey)
-    autotest.query_isotovideo("backend_mouse_button", {"button": "left", "action": "up"})
+    autotest.query_isotovideo("backend_mouse_button", {"button": "left", "bstate": 0})
 
 
 def click_lastmatch(button: str = "left", **kwargs: object) -> None:
