@@ -51,19 +51,19 @@ class _Native:
             library,
             "tinycv_image_fill_pixel",
             [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p, *([ctypes.c_long] * 4)],
-            ctypes.c_long,
+            ctypes.c_int,
         )
         self._raw = self._bind(
             library,
             "tinycv_image_map_raw_data",
             [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t, *([ctypes.c_uint] * 4), ctypes.c_void_p],
-            ctypes.c_long,
+            ctypes.c_int,
         )
         self._rgb555 = self._bind(
             library,
             "tinycv_image_map_raw_data_rgb555",
             [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t],
-            ctypes.c_long,
+            ctypes.c_int,
         )
         self._zrle = self._bind(
             library,
@@ -81,7 +81,7 @@ class _Native:
             library,
             "tinycv_image_blend",
             [ctypes.c_void_p, ctypes.c_void_p, *([ctypes.c_long] * 2)],
-            None,
+            ctypes.c_int,
         )
         self._copyrect = self._bind(
             library,
@@ -97,6 +97,12 @@ class _Native:
         function.argtypes = arguments
         function.restype = result
         return function
+
+    @staticmethod
+    def _require_info(info: int) -> None:
+        if not info:
+            msg = "VNC pixel format must not be null"
+            raise ValueError(msg)
 
     def new_image(self, width: int, height: int) -> core.Image:
         """Allocate a framebuffer through the Rust core."""
@@ -130,11 +136,25 @@ class _Native:
 
     def fill_pixel(self, image: core.Image, data: bytes, info: int, rect: tuple[int, int, int, int]) -> None:
         """Fill a rectangle with one encoded pixel."""
-        self._fill(image.pointer, data, len(data), info, *rect)
+        self._require_info(info)
+        status = self._fill(image.pointer, data, len(data), info, *rect)
+        if status < 0:
+            x, y, width, height = rect
+            msg = "fill_pixel: data is shorter than one pixel"
+            if status != -1:
+                msg = f"fill_pixel: rectangle {x},{y} {width}x{height} is outside the image"
+            raise ValueError(msg)
 
     def map_raw_data(self, image: core.Image, data: bytes, info: int, rect: tuple[int, int, int, int]) -> None:
         """Map a raw-client-format rectangle into the framebuffer."""
-        self._raw(image.pointer, data, len(data), *rect, info)
+        self._require_info(info)
+        status = self._raw(image.pointer, data, len(data), *rect, info)
+        if status < 0:
+            x, y, width, height = rect
+            msg = f"map_raw_data: data is shorter than {width}x{height} pixels"
+            if status != -1:
+                msg = f"map_raw_data: rectangle {x},{y} {width}x{height} is outside the image"
+            raise ValueError(msg)
 
     def map_rgb555(self, image: core.Image, data: bytes) -> None:
         """Map a 16-bit RGB555 image."""
@@ -142,6 +162,7 @@ class _Native:
 
     def map_zrle(self, image: core.Image, info: int, rect: tuple[int, int, int, int], data: bytes) -> int:
         """Map one ZRLE rectangle and return the number of decoded bytes."""
+        self._require_info(info)
         return self._zrle(image.pointer, *rect, info, data, len(data))
 
     def map_ast2100(self, image: core.Image, data: bytes) -> None:
@@ -158,11 +179,18 @@ class _Native:
 
     def blend(self, image: core.Image, source: core.Image, x: int, y: int) -> None:
         """Blend source into image at the given offset."""
-        self._blend(image.pointer, source.pointer, x, y)
+        status = self._blend(image.pointer, source.pointer, x, y)
+        if status < 0:
+            msg = f"blend: source at {x},{y} does not fit the image"
+            raise ValueError(msg)
 
     def copyrect(self, image: core.Image, rect: tuple[int, int, int, int]) -> core.Image:
         """Return a copy of a rectangle from image."""
         pointer = self._copyrect(image.pointer, *rect)
+        if not pointer:
+            x, y, width, height = rect
+            msg = f"copyrect: rectangle {x},{y} {width}x{height} does not fit the image"
+            raise ValueError(msg)
         return core.Image(pointer)
 
     def xres(self, image: core.Image) -> int:

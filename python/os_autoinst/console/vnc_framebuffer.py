@@ -166,6 +166,13 @@ class VNCFramebufferMixin:
             image = self._apply_rectangle(encoding, (x, y, width, height), image)
         return number_of_rectangles
 
+    def _pixel_format(self) -> int:
+        """Return the native pixel-format pointer, refusing use before ServerInit."""
+        if self.vncinfo is None:
+            msg = "VNC pixel format is not initialized"
+            raise VNCProtocolError(msg)
+        return int(self.vncinfo)
+
     def _apply_rectangle(
         self, encoding: int, rect: tuple[int, int, int, int], image: core.Image | None
     ) -> core.Image | None:
@@ -176,7 +183,7 @@ class VNCFramebufferMixin:
             if image is None:
                 msg = "no framebuffer for RAW update"
                 raise RuntimeError(msg)
-            _native().map_raw_data(image, data, int(self.vncinfo or 0), rect)
+            _native().map_raw_data(image, data, self._pixel_format(), rect)
         elif encoding == ENC_TIGHT:
             self._receive_tight_encoding(rect)
         elif encoding == ENC_ZRLE:
@@ -219,7 +226,7 @@ class VNCFramebufferMixin:
             raise VNCProtocolError(msg) from err
         old_total = self._inflater_total
         self._inflater_total += len(output)
-        used = _native().map_zrle(image, int(self.vncinfo or 0), rect, output)  # type: ignore[arg-type]
+        used = _native().map_zrle(image, self._pixel_format(), rect, output)  # type: ignore[arg-type]
         if old_total + used != self._inflater_total:
             msg = "not read enough data"
             raise VNCProtocolError(msg)
@@ -267,7 +274,7 @@ class VNCFramebufferMixin:
         pixel = self._read_exact(pixel_size)
         if pixel_size == TIGHT_PIXEL_SIZE:
             pixel = struct.pack("BBBx", *pixel)
-        _native().fill_pixel(image, pixel, int(self.vncinfo or 0), rect)
+        _native().fill_pixel(image, pixel, self._pixel_format(), rect)
 
     def _receive_ikvm_encoding(self, encoding: int, rect: tuple[int, int, int, int]) -> None:
         """Read and apply one ikvm-specific encoding."""

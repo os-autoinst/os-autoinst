@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from os_autoinst.console.vnc import VNC, VNCProtocolError, _native
 from os_autoinst.console.vnc_constants import (
+    ENC_RAW,
     IKVM_ENC_AST2100,
     IKVM_ENC_RGB555,
     MSG_BELL,
@@ -219,6 +220,55 @@ def test_receive_tight_fill_and_errors():
 
     with pytest.raises(RuntimeError, match="Unsupported compression"):
         make_vnc(struct.pack("B", 0x70))._receive_tight_encoding((0, 0, 1, 1))
+
+
+def test_receive_updates_before_server_init_raise():
+    client = make_vnc(struct.pack("B", 0x80), bytes([31, 37, 41]), _bpp=32, _true_colour=1, depth=24)
+    client._framebuffer = _native().new_image(4, 4)
+    assert client.vncinfo is None
+    with pytest.raises(VNCProtocolError, match="pixel format is not initialized"):
+        client._receive_tight_encoding((0, 0, 2, 2))
+
+    client = make_vnc(bytes(16), _bpp=32)
+    image = _native().new_image(4, 4)
+    client._framebuffer = image
+    with pytest.raises(VNCProtocolError, match="pixel format is not initialized"):
+        client._apply_rectangle(ENC_RAW, (0, 0, 2, 2), image)
+
+    stream = zlib.compress(bytes([1]) + bytes(3))
+    client = make_vnc(struct.pack(">I", len(stream)), stream, _bpp=32)
+    client._framebuffer = _native().new_image(2, 2)
+    with pytest.raises(VNCProtocolError, match="pixel format is not initialized"):
+        client._receive_zrle_encoding((0, 0, 2, 2))
+
+
+def test_native_rectangle_errors_are_documented():
+    image = _native().new_image(4, 4)
+    info = _native().vncinfo(
+        conversion=False,
+        true_colour=True,
+        bpp=4,
+        pix={"red_max": 255, "green_max": 255, "blue_max": 255, "red_shift": 16, "green_shift": 8, "blue_shift": 0},
+    )
+    with pytest.raises(ValueError, match="fill_pixel: rectangle 0,0 5x1 is outside the image"):
+        _native().fill_pixel(image, bytes(4), info, (0, 0, 5, 1))
+    with pytest.raises(ValueError, match="fill_pixel: data is shorter than one pixel"):
+        _native().fill_pixel(image, b"", info, (0, 0, 1, 1))
+    with pytest.raises(ValueError, match="map_raw_data: rectangle 0,0 5x1 is outside the image"):
+        _native().map_raw_data(image, bytes(20), info, (0, 0, 5, 1))
+    with pytest.raises(ValueError, match="map_raw_data: data is shorter than 2x2 pixels"):
+        _native().map_raw_data(image, b"", info, (0, 0, 2, 2))
+    source = _native().new_image(3, 3)
+    with pytest.raises(ValueError, match="blend: source at 2,2 does not fit the image"):
+        _native().blend(image, source, 2, 2)
+    with pytest.raises(ValueError, match="copyrect: rectangle 0,0 5x1 does not fit the image"):
+        _native().copyrect(image, (0, 0, 5, 1))
+    with pytest.raises(ValueError, match="VNC pixel format must not be null"):
+        _native().fill_pixel(image, bytes(4), 0, (0, 0, 1, 1))
+    with pytest.raises(ValueError, match="VNC pixel format must not be null"):
+        _native().map_raw_data(image, bytes(4), 0, (0, 0, 1, 1))
+    with pytest.raises(ValueError, match="VNC pixel format must not be null"):
+        _native().map_zrle(image, 0, (0, 0, 1, 1), bytes(1))
 
 
 def test_receive_tight_jpeg_paths(tmp_path: Path):

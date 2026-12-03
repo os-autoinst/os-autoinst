@@ -370,6 +370,9 @@ pub unsafe extern "C" fn image_fill_pixel(
     height: c_long,
 ) -> c_int {
     let target = &mut *image;
+    if info.is_null() {
+        return -2;
+    }
     if data_len < (*info).bytes_per_pixel() as usize {
         return -1;
     }
@@ -412,6 +415,9 @@ pub unsafe extern "C" fn image_map_raw_data(
     height: c_uint,
     info: *mut VncInfo,
 ) -> c_int {
+    if info.is_null() {
+        return -2;
+    }
     let needed = (width as usize)
         .checked_mul(height as usize)
         .and_then(|pixels| pixels.checked_mul((*info).bytes_per_pixel() as usize));
@@ -487,6 +493,9 @@ pub unsafe extern "C" fn image_map_raw_data_zrle(
     data: *mut c_uchar,
     len: size_t,
 ) -> c_long {
+    if info.is_null() {
+        return -2;
+    }
     let bytes = std::slice::from_raw_parts(data, len);
     let target = &mut *image;
     let decoded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1129,6 +1138,30 @@ mod abi_tests {
             image_map_raw_data_ast2100(target, ast.as_ptr(), ast.len());
             image_destroy(target);
             vncinfo_destroy(info);
+        }
+    }
+
+    #[test]
+    fn null_pixel_format_is_rejected() {
+        unsafe {
+            let image = image_new(4, 4);
+            let pixel = [0u8; 4];
+            let raw = [0u8; 64];
+            let mut zrle = vec![1u8, 0, 0, 0, 0];
+            let info = std::ptr::null_mut();
+            assert_eq!(
+                image_fill_pixel(image, pixel.as_ptr(), pixel.len(), info, 0, 0, 1, 1),
+                -2
+            );
+            assert_eq!(
+                image_map_raw_data(image, raw.as_ptr(), raw.len(), 0, 0, 1, 1, info),
+                -2
+            );
+            assert_eq!(
+                image_map_raw_data_zrle(image, 0, 0, 1, 1, info, zrle.as_mut_ptr(), zrle.len()),
+                -2
+            );
+            image_destroy(image);
         }
     }
 
