@@ -11,7 +11,6 @@ use File::Path qw(make_path remove_tree);
 use File::Temp 'tempfile';
 use Cwd;
 use OpenQA::Benchmark::Stopwatch;
-use needle;
 use cv;
 
 cv::init();

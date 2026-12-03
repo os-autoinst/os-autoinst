@@ -385,23 +385,6 @@ def test_main_module_entry(monkeypatch: pytest.MonkeyPatch) -> None:
     assert error.value.code == 0
 
 
-def test_cli_real_legacy_handoff_relative_workdir(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capfd: pytest.CaptureFixture[str]
-) -> None:
-    _clear_impl_env(monkeypatch)
-    monkeypatch.setenv("OS_AUTOINST_IMPL_ISOTOVIDEO", "legacy")
-    monkeypatch.setenv("OS_AUTOINST_IMPL_AUTOTEST", "legacy")
-    monkeypatch.setenv("OS_AUTOINST_IMPL_BACKEND", "legacy")
-    monkeypatch.chdir(tmp_path)
-    workdir = tmp_path / "relative"
-    workdir.mkdir()
-    assert cli.main(["--workdir=relative"]) == 1
-    assert (workdir / "base_state.json").is_file()
-    assert (workdir / "testresults").is_dir()
-    assert not (workdir / "relative").exists()
-    assert "EXIT 1" in capfd.readouterr().out
-
-
 def test_cli_python_stack_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     casedir = Path(__file__).resolve().parents[1] / "t" / "data" / "tests"
     port = free_port()

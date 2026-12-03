@@ -249,7 +249,6 @@ our $backend;    ## no critic (Variables::ProhibitPackageVars)
 # util and helper functions
 
 sub current_test () {
-    require autotest;
     no warnings 'once';
     return $autotest::current_test;
 }

@@ -125,6 +125,10 @@ class LegacyServer:
 
     def __init__(self, workdir: Path) -> None:
         """Start the Perl helper against the given job directory."""
+        if not LEGACY_SCRIPT.is_file():
+            import pytest  # ruff: ignore[import-outside-top-level]
+
+            pytest.skip("legacy command server removed with the Perl implementation")
         self.workdir = workdir
         self.port = free_port()
         self.log_path = workdir / "legacy.log"

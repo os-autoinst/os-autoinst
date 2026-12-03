@@ -27,7 +27,10 @@ class SerialBackend:
 
     def read_serial(self, position: int, whence: int = 0) -> tuple[str, int]:
         """Read the serial capture file from a position and return data and offset."""
-        with Path(self.serialfile).open(encoding="utf-8", errors="replace", newline="") as handle:
+        path = Path(self.serialfile)
+        if not path.exists():
+            return "", position
+        with path.open(encoding="utf-8", errors="replace", newline="") as handle:
             handle.seek(position, whence)
             data = handle.read()
             return data, handle.tell()

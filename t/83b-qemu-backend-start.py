@@ -147,6 +147,9 @@ def test_start_qemu_tolerates_a_missing_chattr(tmp_path, monkeypatch):
 
 
 def test_start_qemu_argv_matches_the_perl_builder(tmp_path, monkeypatch):
+    repo_root = Path(__file__).resolve().parents[1]
+    if not (repo_root / "backend" / "qemu.pm").is_file():
+        pytest.skip("Perl qemu builder oracle removed with the Perl implementation")
     fixture = {
         "ARCH": "x86_64",
         "QEMUCPUS": 2,

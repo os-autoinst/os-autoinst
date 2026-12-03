@@ -1,36 +1,32 @@
-#!/usr/bin/perl
+#!/usr/bin/env python3
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
+"""CLI for the Python dewebsockify proxy (VMware websocket forwarding)."""
 
-use Mojo::Base -strict, -signatures;
+from __future__ import annotations
 
-use Getopt::Long;
-use FindBin;
-use lib "$FindBin::Bin/..";    # Ensure OpenQA namespace is in @INC
-use OpenQA::Isotovideo::Dewebsockify;
+import argparse
+import sys
+from pathlib import Path
 
-OpenQA::Isotovideo::Dewebsockify::main(parse_args()) unless caller;
+_root = Path(__file__).resolve().parent
+for _candidate in (_root / "python", _root.parent / "python", _root.parent / "lib/os-autoinst/python"):
+    if _candidate.is_dir() and str(_candidate) not in sys.path:
+        sys.path.insert(0, str(_candidate))
 
-sub usage () {
-    print <<"END_USAGE";
-Usage: $0 --websocketurl <URL> [--listenport <PORT>] [--cookie <COOKIE>] [--loglevel <LEVEL>] [--insecure]
-Listens on a TCP port forwarding data to the specified websocket server
-    example: --websocketurl wss://... --listenport 590x --cookie "vmware_client=VMware; some_session=foobar" --insecure'
-Options:
-  --websocketurl   The WebSocket server URL (required).
-  --listenport     Port to listen on (default: 5900).
-  --cookie         Cookie to include in WebSocket requests.
-  --loglevel       Log level (default: 'info').
-  --insecure       Allow insecure WebSocket connections.
-  --help, -h, -?   Show this help message.
-END_USAGE
-    exit 0;
-}
+from os_autoinst.isotovideo.dewebsockify import main  # noqa: E402
 
-sub parse_args () {
-    my %options;
-    GetOptions(\%options, 'websocketurl=s', 'listenport=s', 'cookie=s', 'loglevel=s', 'insecure', 'help|h|?')
-      or usage;
-    usage if $options{help};
-    return \%options;
-}
+
+def parse_args(argv: list[str] | None = None) -> dict[str, object]:
+    """Parse the command line into the argument mapping the module expects."""
+    parser = argparse.ArgumentParser(description="Proxy a TCP port to a websocket server")
+    parser.add_argument("--websocketurl", required=True, help="websocket URL to forward to")
+    parser.add_argument("--listenport", type=int, help="TCP port to listen on")
+    parser.add_argument("--cookie", help="cookie header value to send")
+    parser.add_argument("--loglevel", help="log level")
+    parser.add_argument("--insecure", action="store_true", help="skip TLS certificate verification")
+    return vars(parser.parse_args(argv))
+
+
+if __name__ == "__main__":
+    sys.exit(main(parse_args()))

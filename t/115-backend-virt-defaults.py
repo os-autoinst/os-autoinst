@@ -1,15 +1,11 @@
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""QEMURAM/QEMUCPUS defaults: the Python VM backends against their Perl classes.
-
-Retire this module with backend/virt.pm when S7 removes the Perl oracle.
-"""
+"""QEMURAM/QEMUCPUS defaults of the Python VM backends."""
 # ruff: file-ignore[private-member-access]
 
 from __future__ import annotations
 
 import json
-import subprocess  # ruff: ignore[suspicious-subprocess-import]
 from pathlib import Path
 
 import pytest
@@ -29,19 +25,6 @@ from os_autoinst.backend.virt import (
 from os_autoinst.qemu.builder import QemuBuilder
 
 REPO = Path(__file__).resolve().parent.parent
-PERL = "/usr/bin/perl"
-PERL_PROBE = """
-    use strict;
-    use warnings;
-    use bmwqemu;
-    use __MODULE__;
-
-    bmwqemu::load_vars();
-    __MODULE__->new();
-    my %result = map { $_ => $bmwqemu::vars{$_} } qw(QEMURAM QEMUCPUS);
-    open my $fh, '>', $ARGV[0] or die "cannot write result: $!";
-    print {$fh} Cpanel::JSON::XS->new->canonical->encode(\\%result);
-"""
 DEFAULTS = {"QEMURAM": DEFAULT_QEMURAM, "QEMUCPUS": DEFAULT_QEMUCPUS}
 BACKENDS = {
     "virt": ("backend::virt", VirtBackend, {}),
@@ -67,27 +50,6 @@ CASES = (
 )
 
 
-def perl_defaults(
-    tmp_path: Path,
-    module: str,
-    variables: dict[str, object],
-) -> tuple[dict[str, object], str, str]:
-    """Run one Perl backend over a vars.json file and return its values and diagnostics."""
-    (tmp_path / "vars.json").write_text(json.dumps(variables), encoding="utf-8")
-    (tmp_path / "probe.pl").write_text(PERL_PROBE.replace("__MODULE__", module), encoding="utf-8")
-    completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
-        [PERL, "-I", str(REPO), "-I", str(REPO / "ppmclibs"), "probe.pl", "result.json"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-    assert completed.returncode == 0, completed.stderr
-    values: dict[str, object] = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
-    return values, completed.stdout, completed.stderr
-
-
 def python_defaults(
     tmp_path: Path,
     backend_class: type[Backend],
@@ -102,31 +64,26 @@ def python_defaults(
 
 @pytest.mark.parametrize("backend_name", BACKENDS)
 @pytest.mark.parametrize(("variables", "expected"), CASES)
-def test_vm_backend_defaults_match_perl(
+def test_vm_backend_defaults(
     backend_name: str,
     variables: dict[str, object],
     expected: dict[str, object],
     tmp_path: Path,
 ) -> None:
-    perl_module, python_class, base = BACKENDS[backend_name]
+    _perl_module, python_class, base = BACKENDS[backend_name]
     given = {**base, **variables}
-    perl_values, _stdout, _stderr = perl_defaults(tmp_path, perl_module, given)
     python_values = python_defaults(tmp_path, python_class, given)
 
-    assert python_values == perl_values
-    assert perl_values == expected
+    assert python_values == expected
 
 
-def test_virt_defaults_emit_no_diagnostics(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    perl_values, perl_stdout, perl_stderr = perl_defaults(tmp_path, "backend::virt", {})
-    VirtBackend({})
-    python_output = capsys.readouterr()
+def test_virt_defaults_emit_no_diagnostics(capsys: pytest.CaptureFixture[str]) -> None:
+    backend = VirtBackend({})
+    output = capsys.readouterr()
 
-    assert perl_values == DEFAULTS
-    assert not perl_stdout
-    assert not perl_stderr
-    assert not python_output.out
-    assert not python_output.err
+    assert {name: backend.variables[name] for name in DEFAULTS} == DEFAULTS
+    assert not output.out
+    assert not output.err
 
 
 def test_apply_virt_defaults_fills_null_and_absent_values() -> None:

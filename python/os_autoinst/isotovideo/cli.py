@@ -7,8 +7,6 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-import shutil
-import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -196,27 +194,12 @@ def resolve_component_registry(
     return result
 
 
-def _python_stack_selected(registry: dict[str, str]) -> bool:
-    return registry.get("ISOTOVIDEO") == "python" or (
-        registry.get("AUTOTEST") == "python" and registry.get("BACKEND") == "python"
-    )
-
-
-def _exec_legacy(argv: list[str]) -> int:
-    override = os.environ.get("OS_AUTOINST_LEGACY_ISOTOVIDEO")
-    candidates = [Path(override)] if override else []
-    candidates.append(_root() / "script" / "isotovideo")
-    installed = shutil.which("isotovideo")
-    if installed:
-        candidates.append(Path(installed))
-    for candidate in candidates:
-        if candidate.is_file():
-            perl = os.environ.get("PERL") or shutil.which("perl") or "/usr/bin/perl"
-            return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
-                [perl, str(candidate), *argv], check=False
-            ).returncode
-    msg = "legacy isotovideo script not found"
-    raise RuntimeError(msg)
+def _warn_legacy_selection(registry: dict[str, str]) -> None:
+    legacy = sorted(name for name, value in registry.items() if value == "legacy")
+    if legacy:
+        sys.stderr.write(
+            f"The legacy Perl implementation was removed; running the Python stack instead of {', '.join(legacy)}\n"
+        )
 
 
 def _handle_shutdown(runner: Runner, code: int) -> int:
@@ -272,8 +255,7 @@ def _run(
         sys.stdout.write(_version_string() + "\n")
         return EXIT_STATUS_OK, False
     initial_registry = resolve_component_registry(params, variables={})
-    if not _python_stack_selected(initial_registry):
-        return _exec_legacy(arguments), True
+    _warn_legacy_selection(initial_registry)
     _apply_environment(options)
     runtime_vars.load_vars()
     registry = resolve_component_registry(params)

@@ -249,7 +249,7 @@ install(
     COMPONENT "openvswitch"
     EXCLUDE_FROM_ALL
 )
-foreach (EXTRA_SCRIPT script/check_qemu_oom script/dewebsockify script/vnctest)
+foreach (EXTRA_SCRIPT script/check_qemu_oom script/dewebsockify)
     install(
         FILES "${EXTRA_SCRIPT}"
         DESTINATION "${OS_AUTOINST_DATA_DIR}/script"

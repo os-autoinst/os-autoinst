@@ -16,7 +16,7 @@ require IPC::System::Simple;
 use autodie ':all';
 
 use constant {
-    BACKEND_DIR => "$FindBin::Bin/../backend",
+    BACKEND_DIR => "$FindBin::Bin/../python/os_autoinst/backend",
     DOC_DIR => "$FindBin::Bin/../doc",
 };
 use constant VARS_DOC => DOC_DIR . '/backend_vars.md';
@@ -78,7 +78,12 @@ EO_HEADER
             unless ($documented_vars{$backend}{$var}) {
                 $error_found = 1;    # uncoverable statement
                 $documented_vars{$backend}{$var} = ['', '', ''];    # uncoverable statement
-                fail "missing documentation for backend $backend variable $var, please update backend_vars";    # uncoverable statement
+                if ($ignore_errors) {
+                    diag "missing documentation for backend $backend variable $var";
+                }
+                else {
+                    fail "missing documentation for backend $backend variable $var, please update backend_vars";
+                }
             }
             my @var_docu = @{$documented_vars{$backend}{$var}};
             # Escape pipes for Markdown
@@ -92,13 +97,14 @@ EO_HEADER
 }
 
 sub read_backend_pm {    # no:style:signatures
-    my ($backend) = /^([^\.]+)\.pm/;
+    my ($backend) = /^([^\.]+)\.(?:pm|py)$/;
     return unless $backend;
     $backend = uc $backend;
     $backend = uc $backend_renames{$backend} if $backend_renames{$backend};
     my @lines = split /\n/, path($File::Find::name)->slurp;
     for my $line (@lines) {
         my @vars = $line =~ /(?:\$bmwqemu::|\$)vars(?:->)?{["']?([^}"']+)["']?}/g;
+        push @vars, $line =~ /(?:self\.variables|vars_dict|variables)(?:\.get\(|\[)["']([A-Z][A-Z0-9_]*)["']/g;
         for my $var (@vars) {
             # initially I used array and kept greping through to maintain uniqueness, but I had problem greping ISO_$i
             # and HDD_$i variables. And hash is faster anyway, memory consumption is no issue here.

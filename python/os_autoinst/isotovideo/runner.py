@@ -117,7 +117,7 @@ class Runner:
 
     def start_server(self) -> None:
         """Start the command server process before the backend."""
-        port = int(runtime_vars.get_var("QEMUPORT") or 0) + 1
+        port = int(runtime_vars.get_var("QEMUPORT") or 15222) + 1
         process, fd = commands.start_server(port)
         self.cmd_srv_process = process
         self.cmd_srv_fd = fd
