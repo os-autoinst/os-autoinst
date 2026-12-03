@@ -143,6 +143,10 @@ def test_set_current_test_and_pause(
     assert sent[CMD_SRV] == {"paused": 1, "reason": "reached module some test"}
 
     handler.reason_for_pause = 0
+    process(handler, cmd="set_current_test", name="some test", full_name="some test")
+    assert handler.reason_for_pause == 0
+
+    handler.reason_for_pause = 0
     process(handler, cmd="set_pause_at_test", name=None)
     assert handler.pause_test_name is None
     assert sent[ANSWER] == {"ret": 1}

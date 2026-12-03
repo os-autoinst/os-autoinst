@@ -91,6 +91,7 @@ class CommandHandler:
         self.current_api_function: str | None = None
         self.status = "initial"
         self.pause_test_name = runtime_vars.get_var("PAUSE_AT")
+        self._paused_test_name: str | None = None
         self.pause_on_screen_mismatch = runtime_vars.get_var("PAUSE_ON_SCREEN_MISMATCH")
         self.pause_on_next_command = runtime_vars.get_var("PAUSE_ON_NEXT_COMMAND") or 0
         self.pause_on_failure = runtime_vars.get_var("PAUSE_ON_FAILURE") or 0
@@ -345,12 +346,19 @@ class CommandHandler:
         self.status = "running"
         self.current_test_full_name = full_test_name  # type: ignore[assignment]
         self._send_to_cmd_srv({"set_current_test": test_name, "current_test_full_name": full_test_name})
-        if pause_test_name and test_name and full_test_name and pause_test_name in {test_name, full_test_name}:
+        if (
+            pause_test_name
+            and test_name
+            and full_test_name
+            and pause_test_name in {test_name, full_test_name}
+            and self._paused_test_name != test_name
+        ):
             log.diag(
                 f"isotovideo: pausing test execution of {pause_test_name} "
                 "because we're supposed to pause at this test module"
             )
             self.reason_for_pause = f"reached module {pause_test_name}"
+            self._paused_test_name = str(test_name)
         self.update_status_file()
         self._respond_ok_or_postpone_if_paused()
 
