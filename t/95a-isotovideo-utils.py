@@ -22,6 +22,7 @@
 # out of this suite keeps the checkout tests fast and deterministic.
 # ruff: file-ignore[private-member-access, unused-lambda-argument, pytest-composite-assertion, suspicious-url-open-usage, builtin-import-shadowing, undocumented-public-class, undocumented-public-method, undocumented-public-init, unused-method-argument, unused-variable, no-self-use, subprocess-without-shell-equals-true, start-process-with-partial-path, boolean-type-hint-positional-argument, boolean-default-value-positional-argument, compare-to-empty-string, suspicious-subprocess-import, undocumented-magic-method, unnecessary-lambda, unspecified-encoding, unused-import, mutable-class-default, f-string-missing-placeholders, non-self-return-type, pytest-raises-with-multiple-statements, float-equality-comparison, boolean-positional-value-in-call, import-outside-top-level, subclass-builtin]
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -383,11 +384,18 @@ def test_checkout_wheels(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
         return str(tmp_path / "clone") if len(clones) > 1 else ""
 
     monkeypatch.setattr(utils, "checkout_git_repo_and_branch", fake_checkout)
+    monkeypatch.setenv("PERL5LIB", "/existing/perl")
     spec.write_text("version: v0.1\nwheels: [foo/bar, https://example.com/x.git#main]", encoding="utf-8")
     wheel_dir = tmp_path / "wheels"
     wheel_dir.mkdir()
     assert utils.checkout_wheels(tmp_path, wheel_dir) == 0
+    assert os.environ["PERL5LIB"] == f"{tmp_path / 'clone' / 'lib'}:/existing/perl", (
+        "the wheel lib reaches the Perl host"
+    )
     assert utils.checkout_wheels(tmp_path) == 0
+    assert os.environ["PERL5LIB"].count(str(tmp_path / "clone" / "lib")) == 1, (
+        "repeated wheel checkouts do not duplicate the path"
+    )
     assert clones == [
         "https://github.com/foo/bar.git",
         "https://example.com/x.git#main",

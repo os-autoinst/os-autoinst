@@ -51,7 +51,7 @@ import yaml
 
 from os_autoinst import autotest, log, state
 from os_autoinst import vars as runtime_vars
-from os_autoinst.isotovideo import command_handler
+from os_autoinst.isotovideo import command_handler, perl_include
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -359,7 +359,7 @@ def checkout_git_repo_and_branch(dir_variable: str, **args: object) -> str | Non
 
 
 def checkout_wheels(case_dir: str | Path, wheels_dir: str | Path | None = None) -> int:
-    """Check out every wheel listed in wheels.yaml and add its lib to sys.path."""
+    """Check out every wheel listed in wheels.yaml and add its lib to sys.path and PERL5LIB."""
     specfile = Path(case_dir, "wheels.yaml")
     if not specfile.exists():
         return 1
@@ -379,7 +379,7 @@ def checkout_wheels(case_dir: str | Path, wheels_dir: str | Path | None = None) 
             repository = wheel_name if wheel_name.startswith("http") else f"https://github.com/{wheel_name}.git"
             clone = checkout_git_repo_and_branch(str(specfile), repo=repository)
             if clone:
-                sys.path.insert(0, str(Path(clone, "lib")))
+                sys.path.insert(0, perl_include.extend_perl5lib(clone))
     finally:
         os.chdir(old_cwd)
     return 0
