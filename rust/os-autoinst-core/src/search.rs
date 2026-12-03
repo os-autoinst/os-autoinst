@@ -558,11 +558,7 @@ mod tests {
         let hint = (40, 130, 40, 40);
         let start = std::time::Instant::now();
         let found = scene
-            .search(
-                &mut needle,
-                Rect::new(hint.0, hint.1, hint.2, hint.3),
-                0,
-            )
+            .search(&mut needle, Rect::new(hint.0, hint.1, hint.2, hint.3), 0)
             .unwrap();
         let elapsed = start.elapsed();
         assert_eq!((found.x, found.y), (hint.0, hint.1));
