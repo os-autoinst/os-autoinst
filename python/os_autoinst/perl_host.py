@@ -33,7 +33,10 @@ RUNNER = textwrap.dedent(
     $sock->autoflush(1);
     my $coder = JSON::PP->new->allow_blessed;
 
-    require "$_.pm" for grep { length } split /,/, $ENV{OS_AUTOINST_PERL_HOST_FORWARDERS} // '';
+    for my $module (grep { length } split /,/, $ENV{OS_AUTOINST_PERL_HOST_FORWARDERS} // '') {
+        (my $file = $module) =~ s{::}{/}g;
+        require "$file.pm";
+    }
 
     my %NAMED = map { $_ => 1 } qw(
       timeout no_wait max_interval wait_screen_change wait_still_screen similarity_level secret
@@ -210,6 +213,9 @@ _DISPATCH_MODULES: dict[str, str] = {
     "distribution": "distribution",
     "osutils": "osutils",
     "needle": "needle",
+    "backend::svirt": "backend.perl_compat",
+    "backend::qemu": "backend.perl_compat",
+    "backend::console_proxy": "backend.perl_compat",
 }
 
 VARIABLE_CALLS = frozenset({
@@ -382,7 +388,8 @@ class PerlHost:
             return {str(key): self._export(module, item) for key, item in value.items()}
         if isinstance(value, Path):
             return str(value)
-        needle_class = getattr(importlib.import_module(f"os_autoinst.{module}"), "Needle", None)
+        target = _DISPATCH_MODULES.get(module, module).replace("::", ".")
+        needle_class = getattr(importlib.import_module(f"os_autoinst.{target}"), "Needle", None)
         if needle_class is None or not isinstance(value, needle_class):
             return value
         self._next_handle += 1

@@ -161,7 +161,9 @@ def test_forwarder_render_and_write(tmp_path: Path) -> None:
         perl_forwarders.render("unknown")
 
     written = perl_forwarders.write_all(tmp_path / "forwarders")
-    assert [p.name for p in written] == [f"{m}.pm" for m in perl_forwarders.FORWARDER_MODULES]
+    assert [str(p.relative_to(tmp_path / "forwarders")) for p in written] == [
+        f"{m.replace('::', '/')}.pm" for m in perl_forwarders.FORWARDER_MODULES
+    ]
     assert all(p.is_file() for p in written)
 
 

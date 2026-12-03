@@ -330,6 +330,8 @@ def test_non_json_objects_are_dropped_from_replies() -> None:
 
 def test_declared_variables_exist_on_the_python_side() -> None:
     for module, names in perl_forwarders.VARIABLES.items():
+        if not names:
+            continue
         holder = perl_forwarders.VARIABLE_MODULE.get(module, module)
         target = importlib.import_module(f"os_autoinst.{holder}")
         attributes = perl_forwarders.VARIABLE_ATTRIBUTES.get(module, {})

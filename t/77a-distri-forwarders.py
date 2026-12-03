@@ -1,0 +1,225 @@
+# Copyright SUSE LLC
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+"""Prove the backend forwarders cover what os-autoinst-distri-opensuse imports."""
+
+from __future__ import annotations
+
+import textwrap
+from typing import TYPE_CHECKING
+
+import pytest
+from os_autoinst import perl_forwarders, perl_host
+from os_autoinst.backend import perl_compat, svirt
+from os_autoinst.isotovideo import command_handler
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+DISTRI_IMPORTS = {
+    "backend::svirt": (
+        "SERIAL_TERMINAL_DEFAULT_DEVICE",
+        "SERIAL_TERMINAL_DEFAULT_PORT",
+        "SERIAL_USER_TERMINAL_DEFAULT_DEVICE",
+        "SERIAL_USER_TERMINAL_DEFAULT_PORT",
+    ),
+    "backend::console_proxy": (),
+    "backend::qemu": (),
+}
+
+MAIN_PM = textwrap.dedent(
+    """
+    use testapi;
+    use backend::console_proxy;
+    use backend::qemu;
+    use backend::svirt qw(SERIAL_TERMINAL_DEFAULT_DEVICE SERIAL_TERMINAL_DEFAULT_PORT
+      SERIAL_USER_TERMINAL_DEFAULT_DEVICE SERIAL_USER_TERMINAL_DEFAULT_PORT);
+    die 'wrong terminal device' unless SERIAL_TERMINAL_DEFAULT_DEVICE eq 'console';
+    die 'wrong terminal port' unless SERIAL_TERMINAL_DEFAULT_PORT == 1;
+    die 'wrong user terminal device' unless SERIAL_USER_TERMINAL_DEFAULT_DEVICE eq 'console';
+    die 'wrong user terminal port' unless SERIAL_USER_TERMINAL_DEFAULT_PORT == 2;
+    die 'svirt asset extractor missing' unless defined &backend::svirt::do_extract_assets;
+    my $proxy = backend::console_proxy->new('root-console');
+    die 'console proxy is not an object' unless ref $proxy;
+    open my $marker, '>', $ENV{S18_DISTRI_MARKER} or die "open marker: $!";
+    print $marker "loaded\n";
+    close $marker;
+    1;
+    """
+).lstrip()
+
+LIFECYCLE_PM = textwrap.dedent(
+    """
+    package lifecycle;
+    use feature 'signatures';
+    use backend::console_proxy;
+    use backend::qemu;
+    use backend::svirt;
+    sub new ($class) { bless {}, $class }
+    sub run ($self) {
+        backend::svirt->new;
+        backend::qemu->new;
+        backend::svirt->do_start_vm('svirt-start');
+        backend::svirt->stop_vm;
+        backend::qemu->is_shutdown;
+        backend::qemu->do_extract_assets('asset');
+        my $proxy = backend::console_proxy->new('root-console');
+        my $scalar = $proxy->screenshot;
+        my @list = $proxy->list;
+        return {scalar => $scalar, list => join(',', @list)};
+    }
+    1;
+    """
+).lstrip()
+
+
+class FakeBackend:
+    """Record forwarded backend and console calls for one Perl host run."""
+
+    def __init__(self) -> None:
+        """Start with an empty call log."""
+        self.calls: list[tuple[str, tuple[object, ...]]] = []
+
+    def do_start_vm(self, *args: object) -> dict[str, object]:
+        """Record a VM start."""
+        self.calls.append(("do_start_vm", args))
+        return {"started": True}
+
+    def stop_vm(self, *args: object) -> None:
+        """Record a VM stop."""
+        self.calls.append(("stop_vm", args))
+
+    def is_shutdown(self, *args: object) -> int:
+        """Report the VM as shut down."""
+        self.calls.append(("is_shutdown", args))
+        return 1
+
+    def do_extract_assets(self, *args: object) -> None:
+        """Record an asset extraction."""
+        self.calls.append(("do_extract_assets", args))
+
+    def proxy_console_call(self, wrapped_call: dict[str, object]) -> dict[str, object]:
+        """Serve the console calls the Perl proxy forwards."""
+        function = str(wrapped_call["function"])
+        self.calls.append(("proxy_console_call", (function,)))
+        if function == "explode":
+            return {"exception": "console exploded"}
+        return {"result": "png" if function == "screenshot" else ["first", "second"]}
+
+
+@pytest.fixture(autouse=True)
+def _reset_backend() -> None:
+    previous = command_handler._backend  # ruff: ignore[private-member-access]
+    yield
+    command_handler.set_backend(previous)
+
+
+def test_every_distri_import_has_a_generated_forwarder() -> None:
+    for module, names in DISTRI_IMPORTS.items():
+        assert module in perl_forwarders.FORWARDER_MODULES
+        assert module in perl_host._DISPATCH_MODULES  # ruff: ignore[private-member-access]
+        source = perl_forwarders.render(module)
+        assert f"package {module};" in source
+        assert "main::rpc_call" in source
+        for name in names:
+            assert name in source
+
+
+@pytest.mark.parametrize("module", ["backend::svirt", "backend::qemu"])
+def test_backend_forwarders_keep_the_distribution_entry_points(module: str) -> None:
+    source = perl_forwarders.render(module)
+    for name in ("new", "do_start_vm", "stop_vm", "is_shutdown", "do_extract_assets"):
+        assert f"sub {name} " in source
+
+
+def test_backend_constants_match_the_python_implementation() -> None:
+    source = perl_forwarders.render("backend::svirt")
+    for name in (
+        "SERIAL_CONSOLE_DEFAULT_DEVICE",
+        "SERIAL_CONSOLE_DEFAULT_PORT",
+        "SERIAL_TERMINAL_DEFAULT_DEVICE",
+        "SERIAL_TERMINAL_DEFAULT_PORT",
+        "SERIAL_USER_TERMINAL_DEFAULT_DEVICE",
+        "SERIAL_USER_TERMINAL_DEFAULT_PORT",
+        "SERIAL_TERMINAL_LOG_PATH",
+    ):
+        assert f"use constant {name} => {getattr(svirt, name)!r};" in source
+
+
+def test_distri_style_main_pm_loads_through_the_perl_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    marker = tmp_path / "loaded"
+    monkeypatch.setenv("S18_DISTRI_MARKER", str(marker))
+    main = tmp_path / "main.pm"
+    main.write_text(MAIN_PM, encoding="utf-8")
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        response = host.load_main(main)
+    finally:
+        host.close()
+    assert response["status"] == "ok", response.get("message")
+    assert marker.read_text(encoding="utf-8") == "loaded\n"
+
+
+def test_backend_and_console_calls_reach_python(tmp_path: Path) -> None:
+    backend = FakeBackend()
+    command_handler.set_backend(backend)
+    (tmp_path / "lifecycle.pm").write_text(LIFECYCLE_PM, encoding="utf-8")
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.load_module("lifecycle.pm")["status"] == "ok"
+        response = host.run_module("lifecycle")
+    finally:
+        host.close()
+    assert response["status"] == "ok", response.get("message")
+    assert response["ret"] == {"scalar": "png", "list": "first,second"}
+    assert backend.calls == [
+        ("do_start_vm", ("svirt-start",)),
+        ("stop_vm", ()),
+        ("is_shutdown", ()),
+        ("do_extract_assets", ("asset",)),
+        ("proxy_console_call", ("screenshot",)),
+        ("proxy_console_call", ("list",)),
+    ]
+
+
+def test_console_exception_reaches_perl(tmp_path: Path) -> None:
+    command_handler.set_backend(FakeBackend())
+    (tmp_path / "explode.pm").write_text(
+        "package explode;\nuse feature 'signatures';\nuse backend::console_proxy;\n"
+        "sub run ($self) { backend::console_proxy->new('root-console')->explode; return 1 }\n1;\n",
+        encoding="utf-8",
+    )
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.load_module("explode.pm")["status"] == "ok"
+        response = host.run_module("explode")
+    finally:
+        host.close()
+    assert response["status"] == "error"
+    assert "console exploded" in str(response["message"])
+
+
+def test_missing_backend_method_and_module_attribute_fail_loudly() -> None:
+    command_handler.set_backend(FakeBackend())
+    with pytest.raises(AttributeError, match="backend does not implement missing"):
+        perl_compat._backend_call("missing")  # ruff: ignore[private-member-access]
+    missing = "nope"
+    with pytest.raises(AttributeError, match="has no attribute 'nope'"):
+        getattr(perl_compat, missing)
+
+
+@pytest.mark.parametrize(
+    ("result", "wantarray", "expected"),
+    [
+        ("png", 0, "png"),
+        ("png", 1, ["png"]),
+        (["one"], 0, "one"),
+        (["one", "two"], 0, ["one", "two"]),
+        (["one", "two"], 1, ["one", "two"]),
+    ],
+)
+def test_console_results_take_the_requested_perl_shape(result: object, wantarray: int, expected: object) -> None:
+    assert perl_compat._unwrap_console_result(result, wantarray=bool(wantarray)) == expected  # ruff: ignore[private-member-access]

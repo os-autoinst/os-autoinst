@@ -7,6 +7,12 @@ use Cwd 'abs_path';
 
 use testapi;
 use testdistribution;
+use backend::console_proxy;
+use backend::qemu;
+use backend::svirt qw(SERIAL_TERMINAL_DEFAULT_DEVICE SERIAL_TERMINAL_DEFAULT_PORT
+  SERIAL_USER_TERMINAL_DEFAULT_DEVICE SERIAL_USER_TERMINAL_DEFAULT_PORT);
+
+die 'backend::svirt constants are not forwarded' unless SERIAL_TERMINAL_DEFAULT_PORT == 1;
 
 set_var(ENABLE_MODERN_PERL_FEATURES => 1);
 

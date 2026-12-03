@@ -251,6 +251,94 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
         extra="sub new ($class, @args) { _rpc('Needle', @args) }\n",
         list_returns=frozenset({"all"}),
     ),
+    "backend::svirt": ModuleSpec(
+        exports=(
+            "SERIAL_CONSOLE_DEFAULT_PORT",
+            "SERIAL_CONSOLE_DEFAULT_DEVICE",
+            "SERIAL_TERMINAL_DEFAULT_PORT",
+            "SERIAL_TERMINAL_DEFAULT_DEVICE",
+            "SERIAL_USER_TERMINAL_DEFAULT_PORT",
+            "SERIAL_USER_TERMINAL_DEFAULT_DEVICE",
+            "SERIAL_TERMINAL_LOG_PATH",
+        ),
+        block_form=frozenset({
+            "SERIAL_CONSOLE_DEFAULT_PORT",
+            "SERIAL_CONSOLE_DEFAULT_DEVICE",
+            "SERIAL_TERMINAL_DEFAULT_PORT",
+            "SERIAL_TERMINAL_DEFAULT_DEVICE",
+            "SERIAL_USER_TERMINAL_DEFAULT_PORT",
+            "SERIAL_USER_TERMINAL_DEFAULT_DEVICE",
+            "SERIAL_TERMINAL_LOG_PATH",
+        }),
+        methods=(
+            "do_start_vm",
+            "do_stop_vm",
+            "stop_vm",
+            "is_shutdown",
+            "can_handle",
+            "do_extract_assets",
+            "get_ssh_credentials",
+        ),
+        aliases={
+            "do_start_vm": "svirt_do_start_vm",
+            "do_stop_vm": "svirt_do_stop_vm",
+            "stop_vm": "svirt_stop_vm",
+            "is_shutdown": "svirt_is_shutdown",
+            "can_handle": "svirt_can_handle",
+            "do_extract_assets": "svirt_do_extract_assets",
+            "get_ssh_credentials": "svirt_get_ssh_credentials",
+        },
+        prelude=(
+            "\nuse constant SERIAL_CONSOLE_DEFAULT_PORT => 0;\n"
+            "use constant SERIAL_CONSOLE_DEFAULT_DEVICE => 'console';\n"
+            "use constant SERIAL_TERMINAL_DEFAULT_PORT => 1;\n"
+            "use constant SERIAL_TERMINAL_DEFAULT_DEVICE => 'console';\n"
+            "use constant SERIAL_USER_TERMINAL_DEFAULT_PORT => 2;\n"
+            "use constant SERIAL_USER_TERMINAL_DEFAULT_DEVICE => 'console';\n"
+            "use constant SERIAL_TERMINAL_LOG_PATH => 'serial_terminal.txt';\n"
+        ),
+        extra="sub new ($class, @args) { _rpc('svirt_new', @args); return bless {}, $class }\n",
+    ),
+    "backend::qemu": ModuleSpec(
+        exports=("LONG_MAX", "VM_SNAPSHOTS_DIR"),
+        block_form=frozenset({"LONG_MAX", "VM_SNAPSHOTS_DIR"}),
+        methods=(
+            "do_start_vm",
+            "do_stop_vm",
+            "stop_vm",
+            "is_shutdown",
+            "can_handle",
+            "do_extract_assets",
+        ),
+        aliases={
+            "do_start_vm": "qemu_do_start_vm",
+            "do_stop_vm": "qemu_do_stop_vm",
+            "stop_vm": "qemu_stop_vm",
+            "is_shutdown": "qemu_is_shutdown",
+            "can_handle": "qemu_can_handle",
+            "do_extract_assets": "qemu_do_extract_assets",
+        },
+        prelude="\nuse constant LONG_MAX => (~0 >> 1);\nuse constant VM_SNAPSHOTS_DIR => 'vm-snapshots';\n",
+        extra="sub new ($class, @args) { _rpc('qemu_new', @args); return bless {}, $class }\n",
+    ),
+    "backend::console_proxy": ModuleSpec(
+        prelude="\nour $AUTOLOAD;\n",
+        extra=(
+            "sub new ($class, $console) { return bless {console => $console}, $class }\n"
+            "sub DESTROY () { }\n"
+            "sub AUTOLOAD {\n"
+            "    my $function = our $AUTOLOAD;\n"
+            "    $function =~ s/.*:://;\n"
+            "    no strict 'refs';\n"
+            "    *$AUTOLOAD = sub {\n"
+            "        my $self = shift;\n"
+            "        my $ret = _rpc('console_call', $self->{console}, $function, [@_], wantarray ? 1 : 0);\n"
+            "        return wantarray ? (ref $ret eq 'ARRAY' ? @$ret : ($ret)) : $ret;\n"
+            "    };\n"
+            "    goto &$AUTOLOAD;\n"
+            "}\n"
+        ),
+    ),
 }
 
 OBJECT_METHODS: dict[str, frozenset[str]] = {
@@ -442,7 +530,9 @@ def _subs(spec: ModuleSpec) -> str:
             subs.append(f"sub {name} (@args) {{ my $ret = {call}; return wantarray ? @{{$ret // []}} : $ret }}\n")
         else:
             subs.append(f"sub {name} (@args) {{ {call} }}\n")
-    subs.extend(f"sub {name} ($self, @args) {{ _rpc('{name}', @args) }}\n" for name in spec.methods)
+    subs.extend(
+        f"sub {name} ($self, @args) {{ _rpc('{spec.aliases.get(name, name)}', @args) }}\n" for name in spec.methods
+    )
     accessors = _accessors(spec.variables, spec.callbacks) if spec.accessors else ""
     return "".join(subs) + spec.extra + accessors
 
@@ -493,7 +583,8 @@ def write_all(directory: str | Path) -> list[Path]:
     target.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     for module in FORWARDER_MODULES:
-        path = target / f"{module}.pm"
+        path = target.joinpath(*module.split("::")).with_suffix(".pm")
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(render(module), encoding="utf-8")
         written.append(path)
     return written
