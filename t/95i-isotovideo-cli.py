@@ -163,5 +163,3 @@ def test_legacy_selection_warns(capsys: pytest.CaptureFixture[str]) -> None:
     cli._warn_legacy_selection({"AUTOTEST": "legacy", "BACKEND": "python"})
 
     assert "running the Python stack instead of AUTOTEST" in capsys.readouterr().err
-
-

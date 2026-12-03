@@ -241,7 +241,6 @@ def _run(
     options: dict[str, object],
     params: list[str],
     error: str | None,
-    arguments: list[str],
     holder: list[Runner | None],
 ) -> tuple[int, bool]:
     if error:
@@ -289,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
     signal_exited = False
     try:
         options, params, error = _parse_args(arguments)
-        code, handed_off = _run(options, params, error, arguments, holder)
+        code, handed_off = _run(options, params, error, holder)
     except SignalExit as err:
         code = int(err.code or EXIT_STATUS_ERR)
         signal_exited = True

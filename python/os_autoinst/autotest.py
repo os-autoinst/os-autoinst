@@ -185,6 +185,15 @@ def write_test_order() -> None:
     path.write_text(json.dumps(records, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _ensure_perl_module(script: str, script_path: Path) -> None:
+    """Compile a Perl test module in the host and surface its load error."""
+    response = _perl_host.load_module(_host_script(script_path))
+    if response.get("status") == "error":
+        msg = f"error on {script}: {response.get('message')}"
+        log.fctwarn(msg)
+        raise RuntimeError(msg)
+
+
 def loadtest(
     script: str,
     name: str | None = None,
@@ -201,11 +210,7 @@ def loadtest(
 
     fullname = f"{category}-{mod_name}"
     if script_path.suffix == ".pm" and _perl_host is not None:
-        response = _perl_host.load_module(_host_script(script_path))
-        if response.get("status") == "error":
-            msg = f"error on {script}: {response.get('message')}"
-            log.fctwarn(msg)
-            raise RuntimeError(msg)
+        _ensure_perl_module(script, script_path)
         test: BaseTest = _perl_module_test(_host_script(script_path), category)
     elif script_path.suffix == ".lua":
         test = _lua_test(script_path, category)
