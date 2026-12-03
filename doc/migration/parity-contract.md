@@ -155,7 +155,8 @@ unrunnable path.
 - **Target Interface Version**: v60
 - **Scope**:
   - The `OS_AUTOINST_IMPL_*` switch contract: `python` (or `rust` for the leaf tools) is the
-    default, and the removed `legacy` value fails with the documented error.
+    default; `legacy` stays accepted for two openQA release cycles, logs one warning per component
+    and runs the current implementation; unknown values fail with the documented error.
   - Dependency consistency declared in `dependencies.yaml`, spec file, and
     installed tree checks.
 - **Executable Check**:

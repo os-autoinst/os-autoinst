@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from os_autoinst import impl_switch
 from os_autoinst import vars as runtime_vars
 from os_autoinst.commands_protocol import INTERFACE_VERSION
 from os_autoinst.isotovideo.exceptions import SignalExit
@@ -50,7 +51,6 @@ OPTION_TO_KEY = {
     "exit-status-from-test-results": "exit_status",
 }
 VALID_IMPLS = {"rust", "python"}
-REMOVED_IMPLS = {"legacy"}
 COMPONENT_VALUES = {
     "VIDEOENCODER": {"rust"},
     "SND2PNG": {"rust"},
@@ -168,6 +168,7 @@ def resolve_component_registry(
     *,
     env: dict[str, str] | None = None,
     variables: dict[str, object] | None = None,
+    warn: bool = True,
 ) -> dict[str, str]:
     """Validate and return the implementation selected for every component."""
     source_env = os.environ if env is None else env
@@ -187,10 +188,8 @@ def resolve_component_registry(
         default = COMPONENT_DEFAULTS.get(component, "python")
         value = str(source_env[variable] if variable in source_env else source_vars.get(variable, default))
         allowed = COMPONENT_VALUES.get(component, VALID_IMPLS)
-        if value in REMOVED_IMPLS:
-            msg = f"FATAL: {variable}='{value}' is no longer supported: the legacy Perl implementation was removed; "
-            msg += "use one of: " + ", ".join(sorted(allowed))
-            raise ComponentRegistryError(msg)
+        implemented = "python" if "python" in allowed else "rust"
+        value = impl_switch.current(variable, value, implemented, warn=warn)
         if value not in allowed:
             msg = f"FATAL: Invalid implementation for {variable}: '{value}'. Must be one of: "
             msg += ", ".join(sorted(allowed))
@@ -258,11 +257,10 @@ def _run(
     if options["version"]:
         sys.stdout.write(_version_string() + "\n")
         return EXIT_STATUS_OK, False
-    resolve_component_registry(params, variables={})
+    resolve_component_registry(params, variables={}, warn=False)
     _apply_environment(options)
     runtime_vars.load_vars()
     _apply_params(params)
-    registry = resolve_component_registry(params)
     from os_autoinst import autotest, log  # ruff: ignore[import-outside-top-level]
     from os_autoinst.isotovideo import runner as runner_module  # ruff: ignore[import-outside-top-level]
     from os_autoinst.isotovideo import utils  # ruff: ignore[import-outside-top-level]
@@ -272,6 +270,7 @@ def _run(
         log.direct_output = bool(options["debug"])
         if not log.direct_output:
             log.init_logger()
+        registry = resolve_component_registry(params)
         runner = runner_module.Runner()
         holder[0] = runner
         runner.init(params, registry)

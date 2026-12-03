@@ -45,6 +45,7 @@ set(PYTHON_FILES
     python/os_autoinst/console/__init__.py
     python/os_autoinst/console/base.py
     python/os_autoinst/console/registry.py
+    python/os_autoinst/impl_switch.py
     python/os_autoinst/ipc.py
     python/os_autoinst/log.py
     python/os_autoinst/osutils.py

@@ -11,7 +11,7 @@ import runpy
 from pathlib import Path
 
 import pytest
-from os_autoinst import autotest, basetest, log, state, vars
+from os_autoinst import autotest, basetest, impl_switch, log, state, vars
 from os_autoinst.isotovideo import cli, llm_analysis, utils
 from os_autoinst.isotovideo import runner as runner_module
 from port_helpers import free_port
@@ -405,3 +405,38 @@ def test_cli_python_stack_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert (tmp_path / "testresults" / "result-noop.json").is_file()
     assert spawned
     assert Path(spawned[0][0]).is_file()
+
+
+def test_cli_retained_legacy_values_warn_once_and_reach_exit_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    casedir = Path(__file__).resolve().parents[1] / "t" / "data" / "tests"
+    variables = (
+        "OS_AUTOINST_IMPL_AUTOTEST",
+        "OS_AUTOINST_IMPL_BACKEND",
+        "OS_AUTOINST_IMPL_CONSOLE_ROOT_CONSOLE",
+        "OS_AUTOINST_IMPL_CONSOLE_X11",
+    )
+    impl_switch.reset_legacy_warnings()
+    _clear_impl_env(monkeypatch)
+    for variable in variables:
+        monkeypatch.setenv(variable, "legacy")
+    monkeypatch.delenv("RUN_VNCVIEWER", raising=False)
+    monkeypatch.delenv("RUN_DEBUGVIEWER", raising=False)
+    args = [
+        "--workdir",
+        str(tmp_path),
+        f"casedir={casedir}",
+        "backend=null",
+        "schedule=tests/noop",
+        f"qemuport={free_port()}",
+    ]
+
+    assert cli.main(args) == 0
+
+    log_text = (tmp_path / "testresults" / "autoinst-log.txt").read_text(encoding="utf-8")
+    for variable in variables:
+        warning = impl_switch.warning_text(variable)
+        assert log_text.count(warning) == 1
+        assert f"Component registry: {variable}=python" in log_text
+    assert (tmp_path / "testresults" / "result-noop.json").is_file()

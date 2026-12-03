@@ -13,14 +13,17 @@ Keeping them meant two implementations, twice the dependency surface and two pla
 
 Delete the legacy C++ and Perl implementations, their tests and their dead dependencies. Keep the
 `OS_AUTOINST_IMPL_*` variable for two openQA release cycles, default it to `python` (or `rust` for
-`VIDEOENCODER`/`SND2PNG`), and reject `legacy` with an error that names the removal and the accepted
-values. Keep the Perl host internals, the generated forwarders, `OpenQA::Isotovideo::Interface` and
-`OpenQA::Benchmark::Stopwatch`, and keep interface version 60 unchanged.
+`VIDEOENCODER`/`SND2PNG`), and keep accepting `legacy` for that window: it logs one warning per
+component and runs the current implementation, so existing jobs survive the upgrade. Remove the
+variable after the window. Keep the Perl host internals, the generated forwarders,
+`OpenQA::Isotovideo::Interface` and `OpenQA::Benchmark::Stopwatch`, and keep interface version 60
+unchanged.
 
 ## Consequences
 
-- There is no in-tree rollback to the removed implementation; the explicit error replaces a silent
-  fallback or warning.
+- There is no in-tree rollback to the removed implementation; the warning names the retained legacy
+  selection and runs the maintained implementation instead of aborting.
 - The dependency set, test tree and CI jobs shrink to the maintained implementation.
-- External consumers that still set `legacy` must switch to the default before the variable is removed.
+- External consumers that still set `legacy` keep working with a warning until the variable is
+  removed after the two-cycle window.
 - The compatibility surface is now the generated Perl forwarders plus the documented host internals.

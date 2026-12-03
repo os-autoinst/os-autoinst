@@ -70,5 +70,6 @@ every image operation (decoding, matching, scaling, VNC framebuffer conversion) 
 
 The C++ image core, the Perl backends, consoles, orchestrator and test API bodies were removed once
 their replacements were the default. `OS_AUTOINST_IMPL_*` remains accepted for two openQA release
-cycles; the removed `legacy` value is rejected with an error that names the removal and the accepted
-values instead of falling back or warning.
+cycles; selecting `legacy` logs one warning per component and runs the current implementation
+(`python`, or `rust` for `VIDEOENCODER` and `SND2PNG`), so an existing job keeps running while the
+variable is retired. Unknown values still fail with the documented registry error.

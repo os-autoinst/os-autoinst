@@ -13,11 +13,11 @@ import sys
 import threading
 from pathlib import Path
 
-from os_autoinst import ipc, log
+from os_autoinst import impl_switch, ipc, log
 from os_autoinst import vars as runtime_vars
 
 ERR_NO_BACKEND = "no backend running"
-ERR_LEGACY_BACKEND = "the legacy Perl implementation was removed; use one of: python"
+ERR_LEGACY_BACKEND = "the Python orchestrator requires OS_AUTOINST_IMPL_BACKEND=python"
 BACKEND_PID_FILE = "os-autoinst.pid"
 BACKEND_RUN_FILE = "backend.run"
 SERIAL_REPLY_LENGTH = 2
@@ -31,7 +31,8 @@ def backend_implementation(env: dict[str, str] | None = None, variables: dict[st
     if source_env.get("OS_AUTOINST_PYTHON_BACKEND"):
         log.diag("OS_AUTOINST_PYTHON_BACKEND is deprecated, use OS_AUTOINST_IMPL_BACKEND=python")
         return "python"
-    return str(source_env.get("OS_AUTOINST_IMPL_BACKEND") or source_vars.get("OS_AUTOINST_IMPL_BACKEND") or "python")
+    value = str(source_env.get("OS_AUTOINST_IMPL_BACKEND") or source_vars.get("OS_AUTOINST_IMPL_BACKEND") or "python")
+    return impl_switch.current("OS_AUTOINST_IMPL_BACKEND", value, "python")
 
 
 _PYTHON_CODE = (
@@ -52,7 +53,7 @@ class Driver:
         self.cmd_fd: socket.socket | None = None
         self.rsp_fd: socket.socket | None = None
         self._lock = threading.Lock()
-        self.implementation = backend_implementation()
+        self.implementation = impl_switch.current("OS_AUTOINST_IMPL_BACKEND", backend_implementation(), "python")
         if self.implementation != "python":
             raise RuntimeError(ERR_LEGACY_BACKEND)
         self.start()

@@ -3,6 +3,7 @@
 
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
+from os_autoinst import impl_switch
 from os_autoinst import vars as runtime_vars
 from os_autoinst.console.network_console import NetworkConsole
 from os_autoinst.console.registry import ConsoleRegistry
@@ -128,11 +129,15 @@ def test_new_consoles_select_for_their_backend(backend, class_name):
     assert registry.implementation("console") == "python"
 
 
-def test_new_console_per_console_override_wins():
+def test_new_console_legacy_override_runs_the_current_implementation(monkeypatch):
+    messages = []
+    monkeypatch.setattr(impl_switch.log, "fctwarn", messages.append)
+    impl_switch.reset_legacy_warnings()
     registry = ConsoleRegistry(
         {"console": {"class": "consoles::sshSerial", "args": {}}},
         env={"OS_AUTOINST_IMPL_BACKEND": "python", "OS_AUTOINST_IMPL_CONSOLE_CONSOLE": "legacy"},
         variables={"BACKEND": "vagrant"},
     )
 
-    assert registry.implementation("console") == "legacy"
+    assert registry.implementation("console") == "python"
+    assert messages == [impl_switch.warning_text("OS_AUTOINST_IMPL_CONSOLE_CONSOLE")]

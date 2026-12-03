@@ -408,6 +408,7 @@ package_gates() {
         s7)
             style_gates || return 1
             compile_gate || return 1
+            pytest_gates t/95i-isotovideo-cli.py t/95j-isotovideo-cli-dispatch.py || return 1
             perl_tests "xt/05-pod.t xt/27-make-update-deps.t xt/30-make.t"
             ;;
         s9)

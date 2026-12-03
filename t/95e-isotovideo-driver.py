@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from os_autoinst import vars
+from os_autoinst import impl_switch, vars
 from os_autoinst.isotovideo import driver
 
 
@@ -64,10 +64,29 @@ def test_backend_implementation(monkeypatch: pytest.MonkeyPatch) -> None:
     vars.set_var("OS_AUTOINST_IMPL_BACKEND", "python")
     assert driver.backend_implementation({}, None) == "python"
 
+    messages: list[str] = []
+    monkeypatch.setattr(impl_switch.log, "fctwarn", messages.append)
+    impl_switch.reset_legacy_warnings()
+    assert driver.backend_implementation({"OS_AUTOINST_IMPL_BACKEND": "legacy"}, {}) == "python"
+    assert messages == [impl_switch.warning_text("OS_AUTOINST_IMPL_BACKEND")]
 
-def test_constructor_rejects_legacy(monkeypatch: pytest.MonkeyPatch) -> None:
+
+def test_constructor_maps_legacy_to_python(monkeypatch: pytest.MonkeyPatch) -> None:
+    messages: list[str] = []
+    monkeypatch.setattr(impl_switch.log, "fctwarn", messages.append)
+    impl_switch.reset_legacy_warnings()
     monkeypatch.setattr(driver, "backend_implementation", lambda: "legacy")
-    with pytest.raises(RuntimeError, match="legacy Perl implementation was removed; use one of: python"):
+    starts: list[bool] = []
+    monkeypatch.setattr(driver.Driver, "start", lambda self: starts.append(True))
+    instance = driver.Driver("qemu")
+    assert starts == [True]
+    assert instance.implementation == "python"
+    assert messages == [impl_switch.warning_text("OS_AUTOINST_IMPL_BACKEND")]
+
+
+def test_constructor_requires_python(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(driver, "backend_implementation", lambda: "rust")
+    with pytest.raises(RuntimeError, match="requires OS_AUTOINST_IMPL_BACKEND=python"):
         driver.Driver()
 
 

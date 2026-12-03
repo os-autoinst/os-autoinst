@@ -3,6 +3,7 @@
 
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
+from os_autoinst import impl_switch
 from os_autoinst.backend.errors import ERR_NO_CONSOLE, BackendError, LegacyConsoleError
 from os_autoinst.console.base import Console
 from os_autoinst.console.registry import ConsoleRegistry, console_class, register_console
@@ -241,7 +242,9 @@ def test_register_console():
     assert isinstance(registry.console("registered"), WorkingConsole)
 
 
-def test_svirt_backend_console_wiring():
+def test_svirt_backend_console_wiring(monkeypatch):
+    messages = []
+    monkeypatch.setattr(impl_switch.log, "fctwarn", messages.append)
     # BACKEND=svirt and OS_AUTOINST_IMPL_BACKEND=python selects svirt consoles
     registry = ConsoleRegistry(
         {
@@ -256,7 +259,9 @@ def test_svirt_backend_console_wiring():
     assert registry.implementation("sut") == "python"
     assert registry.implementation("other") == "legacy"
 
-    # Per-console override wins
+    # A retained legacy override warns once and runs the current console implementation
+    impl_switch.reset_legacy_warnings()
+    messages.clear()
     reg_override = ConsoleRegistry(
         {
             "svirt": {"class": "consoles::sshVirtsh", "args": {"hostname": "h", "password": "p"}},
@@ -264,7 +269,9 @@ def test_svirt_backend_console_wiring():
         env={"OS_AUTOINST_IMPL_BACKEND": "python", "OS_AUTOINST_IMPL_CONSOLE_SVIRT": "legacy"},
         variables={"BACKEND": "svirt"},
     )
-    assert reg_override.implementation("svirt") == "legacy"
+    assert reg_override.implementation("svirt") == "python"
+    assert reg_override.implementation("svirt") == "python"
+    assert messages == [impl_switch.warning_text("OS_AUTOINST_IMPL_CONSOLE_SVIRT")]
 
     # Non-svirt backend stays legacy
     reg_qemu = ConsoleRegistry(

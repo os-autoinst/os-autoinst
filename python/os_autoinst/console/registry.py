@@ -8,6 +8,7 @@ import os
 import re
 from typing import TYPE_CHECKING
 
+from os_autoinst import impl_switch
 from os_autoinst.backend.errors import ERR_NO_CONSOLE, BackendError, LegacyConsoleError
 from os_autoinst.console.ipmi_sol import IpmiSol
 from os_autoinst.console.local_xvnc import LocalXvnc
@@ -170,7 +171,7 @@ class ConsoleRegistry:
         """Return the selected implementation for one console, defaulting to python."""
         override = self._env.get(f"{CONSOLE_IMPL_PREFIX}{_env_suffix(name)}")
         if override:
-            return override
+            return impl_switch.current(f"{CONSOLE_IMPL_PREFIX}{_env_suffix(name)}", override, "python")
         backend_impl = (
             self._env.get("OS_AUTOINST_IMPL_BACKEND") or self._variables.get("OS_AUTOINST_IMPL_BACKEND") or "python"
         )

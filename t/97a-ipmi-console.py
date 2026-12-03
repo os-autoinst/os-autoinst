@@ -7,6 +7,7 @@ import io
 
 import pytest
 from ipmi_helpers import SOL_CLASS, DummyConsole, FakeConsole, FakeSelector, make_registry, make_vars
+from os_autoinst import impl_switch
 from os_autoinst.console import ipmi_sol
 from os_autoinst.console.ipmi_sol import IpmiSol
 
@@ -162,12 +163,16 @@ def test_ipmi_xterm_uses_the_ssh_family_implementation():
     assert registry.implementation("sol") == "python"
 
 
-def test_per_console_override_wins_over_the_ipmi_default():
+def test_per_console_legacy_override_runs_the_current_implementation(monkeypatch):
+    messages = []
+    monkeypatch.setattr(impl_switch.log, "fctwarn", messages.append)
+    impl_switch.reset_legacy_warnings()
     consoles = {"sol": {"class": "consoles::ipmiSol", "args": {}}}
     legacy = make_registry(
         consoles, env={"OS_AUTOINST_IMPL_BACKEND": "python", "OS_AUTOINST_IMPL_CONSOLE_SOL": "legacy"}
     )
     python = make_registry(consoles, env={"OS_AUTOINST_IMPL_CONSOLE_SOL": "python"})
 
-    assert legacy.implementation("sol") == "legacy"
+    assert legacy.implementation("sol") == "python"
     assert python.implementation("sol") == "python"
+    assert messages == [impl_switch.warning_text("OS_AUTOINST_IMPL_CONSOLE_SOL")]

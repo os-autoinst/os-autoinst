@@ -57,3 +57,9 @@ def test_console_stanzas_run_the_python_tests():
         assert "perl_tests" not in stanza, name
         for test in tests:
             assert test in stanza, (name, test)
+
+
+def test_s7_stanza_pins_the_retained_legacy_contract():
+    stanza = _stanza("s7")
+    for test in ("t/95i-isotovideo-cli.py", "t/95j-isotovideo-cli-dispatch.py"):
+        assert test in stanza, test

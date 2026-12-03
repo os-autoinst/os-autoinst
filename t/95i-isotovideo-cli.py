@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 import pytest
-from os_autoinst import vars
+from os_autoinst import impl_switch, vars
 from os_autoinst.isotovideo import cli, utils
 
 
@@ -143,8 +143,9 @@ def test_resolve_component_registry() -> None:
     assert "OS_AUTOINST_IMPL_AUTOTEST" not in variables
     with pytest.raises(cli.ComponentRegistryError, match="Invalid implementation for OS_AUTOINST_IMPL_DEBUGVIEWER"):
         cli.resolve_component_registry([], env={}, variables={"OS_AUTOINST_IMPL_DEBUGVIEWER": "rust"})
-    with pytest.raises(cli.ComponentRegistryError, match="Invalid implementation for OS_AUTOINST_IMPL_BACKEND"):
-        cli.resolve_component_registry([], env={}, variables={"OS_AUTOINST_IMPL_BACKEND": "bogus"})
+    for variable in ("OS_AUTOINST_IMPL_BACKEND", "OS_AUTOINST_IMPL_CONSOLE_X11"):
+        with pytest.raises(cli.ComponentRegistryError, match=f"Invalid implementation for {variable}"):
+            cli.resolve_component_registry([], env={}, variables={variable: "bogus"})
 
 
 def test_resolve_component_registry_global_sources(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,12 +169,17 @@ def test_apply_params_overrides_loaded_variables() -> None:
     assert vars.get_var("LOWER") == "2"
 
 
-def test_legacy_selection_is_rejected_for_every_component() -> None:
+def test_legacy_selection_warns_once_and_runs_the_current_implementation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    messages: list[str] = []
+    monkeypatch.setattr(impl_switch.log, "fctwarn", messages.append)
     for component in sorted(cli.BASE_COMPONENTS):
         variable = f"OS_AUTOINST_IMPL_{component}"
-        allowed = ", ".join(sorted(cli.COMPONENT_VALUES.get(component, cli.VALID_IMPLS)))
-        with pytest.raises(
-            cli.ComponentRegistryError,
-            match=rf"{variable}='legacy'.*the legacy Perl implementation was removed; use one of: {allowed}",
-        ):
-            cli.resolve_component_registry([], env={}, variables={variable: "legacy"})
+        implemented = "rust" if component in {"VIDEOENCODER", "SND2PNG"} else "python"
+        impl_switch.reset_legacy_warnings()
+        messages.clear()
+        registry = cli.resolve_component_registry([], env={}, variables={variable: "legacy"})
+        assert registry[component] == implemented
+        cli.resolve_component_registry([], env={}, variables={variable: "legacy"})
+        assert messages == [impl_switch.warning_text(variable)]
