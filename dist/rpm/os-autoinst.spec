@@ -252,20 +252,13 @@ Convenience package providing os-autoinst + ipmi worker jumphost dependencies.
 %setup -q
 
 # don't require qemu within OBS
-# and exclude known flaky tests in OBS check
+# and exclude the known flaky full-stack test in OBS check
 # https://progress.opensuse.org/issues/52652
-# 07-commands: https://progress.opensuse.org/issues/60755
-# 29-backend-driver: https://progress.opensuse.org/issues/105061
-# 29-backend-generalhw: https://progress.opensuse.org/issues/117352
-for i in 07-commands 13-osutils 14-isotovideo 18-qemu-options 18-backend-qemu 29-backend-driver 29-backend-generalhw 99-full-stack; do
-    rm t/$i.t
-done
+rm t/99-full-stack.t
 # exclude unnecessary author tests
 rm xt/00-tidy.t tools/tidyall
 # Remove test relying on a git working copy
 rm xt/30-make.t
-# https://progress.opensuse.org/issues/114881
-rm t/27-consoles-vmware.t
 # exclude tests requiring OCR dependencies when those are disabled
 %if %{without ocr}
 rm t/02-test_ocr.t
@@ -279,10 +272,6 @@ rm t/28-signalblocker.t
 # https://progress.opensuse.org/issues/199940
 # https://progress.opensuse.org/issues/202836
 rm -f t/28-signalblocker.t
-%endif
-%ifarch aarch64 s390x ppc64le
-# https://progress.opensuse.org/issues/200949
-rm -f t/26-video_stream.t
 %endif
 
 %build
