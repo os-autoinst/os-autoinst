@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import base64
 from typing import TYPE_CHECKING
 
 from os_autoinst import log
@@ -58,6 +59,21 @@ def _tags_text(mustmatch: object) -> str:
     return str(mustmatch)
 
 
+def _write_screenshot(detail: object) -> None:
+    """Write the backend's last screenshot under a recorded result name if missing."""
+    from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+    from os_autoinst.basetest import result_dir  # ruff: ignore[import-outside-top-level]
+
+    if not isinstance(detail, dict) or not detail.get("screenshot"):
+        return
+    path = result_dir() / str(detail["screenshot"])
+    if path.exists():
+        return
+    rsp = autotest.query_isotovideo("backend_last_screenshot_data")
+    if isinstance(rsp, dict) and rsp.get("image"):
+        path.write_bytes(base64.b64decode(str(rsp["image"])))
+
+
 def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int) -> dict[str, object] | None:
     """Send the check_screen command and turn the backend answer into results."""
     global last_matched_needle  # ruff: ignore[global-statement]
@@ -81,7 +97,8 @@ def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int
     if found:
         tags = rsp.get("tags") or ([mustmatch] if isinstance(mustmatch, str) else mustmatch)
         if cur:
-            cur.record_screenmatch(None, found, tags, rsp.get("candidates"))  # type: ignore[arg-type]
+            detail = cur.record_screenmatch(None, found, tags, rsp.get("candidates"))  # type: ignore[arg-type]
+            _write_screenshot(detail)
         last_matched_needle = found  # type: ignore[assignment]
         return found  # type: ignore[return-value]
 
@@ -90,17 +107,18 @@ def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int
     if cur:
         for screen in failed:
             failure = screen if isinstance(screen, dict) else {}
-            cur.record_screenfail(
+            detail = cur.record_screenfail(
                 needles=failure.get("candidates"),  # type: ignore[arg-type]
                 tags=tags,  # type: ignore[arg-type]
                 result="unk" if check or screen is not failed[-1] else "fail",
                 overall=None if check else "fail",
                 frame=failure.get("frame"),  # type: ignore[arg-type]
             )
+            _write_screenshot(detail)
     if check:
         return None
     if not failed and cur:
-        cur.record_screenfail(tags=tags, result="fail", overall="fail")
+        _write_screenshot(cur.record_screenfail(tags=tags, result="fail", overall="fail"))
     msg = f"no candidate needle with tag(s) '{_tags_text(mustmatch)}' matched"
     raise RuntimeError(msg)
 

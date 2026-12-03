@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # ruff: file-ignore[private-member-access, unused-lambda-argument, pytest-composite-assertion, suspicious-url-open-usage, builtin-import-shadowing, undocumented-public-class, undocumented-public-method, undocumented-public-init, unused-method-argument, unused-variable]
 
+import base64
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -87,6 +88,23 @@ def test_screen_match_and_tags(monkeypatch: pytest.MonkeyPatch) -> None:
 
     testapi_screen.last_matched_needle = None
     assert not testapi.match_has_tag("tag1")
+
+
+def test_write_screenshot_saves_the_backend_image(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vars.set_var("RESULT_DIR", str(tmp_path))
+    calls: list[str] = []
+
+    def query(cmd, payload=None):
+        calls.append(cmd)
+        return {"image": base64.b64encode(b"png-bytes").decode()}
+
+    monkeypatch.setattr(autotest, "query_isotovideo", query)
+    testapi_screen._write_screenshot({"screenshot": "boot-1.png"})
+    assert (tmp_path / "boot-1.png").read_bytes() == b"png-bytes"
+    testapi_screen._write_screenshot({"screenshot": "boot-1.png"})
+    assert calls == ["backend_last_screenshot_data"]
+    testapi_screen._write_screenshot({"result": "ok"})
+    testapi_screen._write_screenshot("not-a-detail")
 
 
 def test_clickpoint() -> None:
