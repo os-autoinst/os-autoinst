@@ -131,6 +131,7 @@ python_support_requires:
   perl(Inline::Python):
 
 lua_support_requires:
+  lua:
   perl(Inline::Lua):
 
 ocr_requires:

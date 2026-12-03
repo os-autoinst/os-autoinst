@@ -86,7 +86,7 @@ Source0:        %{name}-%{version}.tar.xz
 %endif
 %if %{with lua_support}
 # The following line is generated from dependencies.yaml
-%define lua_support_requires perl(Inline::Lua)
+%define lua_support_requires lua perl(Inline::Lua)
 %else
 %define lua_support_requires %{nil}
 %endif
