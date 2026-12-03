@@ -23,7 +23,7 @@ my $kde_logo = $imgsearch_dir->child('kde-logo.png');    # KDE logo, exactly lik
 my $gnome_logo = $imgsearch_dir->child('gnome-logo-distorted.png');    # GNOME logo, slightly distorted; candidate with high similarity
 
 my ($stdout_file, $stderr_file) = ('imgsearch-stdout.txt', 'imgsearch-stderr.txt');
-system("script/imgsearch --verbose --haystack-images $haystack_image_1 $haystack_image_2 --needle-images $kde_logo $gnome_logo >$stdout_file 2>$stderr_file");
+system "script/imgsearch --verbose --haystack-images $haystack_image_1 $haystack_image_2 --needle-images $kde_logo $gnome_logo >$stdout_file 2>$stderr_file";
 my $stdout = path($stdout_file)->slurp;
 my $stderr = path($stderr_file)->slurp;
 unlink $stdout_file, $stderr_file;
