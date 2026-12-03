@@ -43,9 +43,15 @@ from os_autoinst.console.registry import ConsoleRegistry
 # backend can run the unchanged distribution without a translation layer.
 # The needle search uses the full reference image plus the area rectangle
 # because the Rust core scales the search window by the needle dimensions.
+# The margin follows backend/baseclass.pm: a full-screen search at every fifth
+# second and at the deadline, a small one for the intermediate checks.
 
 _CURRENT = None
-MIN_MATCH_SIMILARITY = 0.5
+FULL_SCREEN_SEARCH_FREQUENCY = int(os.environ.get("OS_AUTOINST_FULL_SCREEN_SEARCH_FREQUENCY", "5"))
+FULL_SEARCH_RATIO = 1.0
+PARTIAL_SEARCH_RATIO = 0.02
+SEARCH_REFERENCE_WIDTH = 1024
+DEFAULT_MATCH_LEVEL = 96
 
 
 class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend, ConsoleBackend):
@@ -162,7 +168,7 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
             log.fctinfo(f"NO matching needles for {','.join(self.assert_screen_tags)}")
         return {"tags": self.assert_screen_tags}
 
-    def _search_assert_screen_needles(self) -> dict[str, object] | None:
+    def _search_assert_screen_needles(self, search_ratio: float = PARTIAL_SEARCH_RATIO) -> dict[str, object] | None:
         if self.last_image is None:
             return None
         for candidate in self.assert_screen_needles:
@@ -174,9 +180,11 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
                 reference = candidate.get_image()
                 if reference is None:
                     continue
+                margin = int(area["margin"] + search_ratio * (SEARCH_REFERENCE_WIDTH - area["margin"]))
                 roi = core.Rect(int(area["xpos"]), int(area["ypos"]), int(area["width"]), int(area["height"]))
-                match = self.last_image.search(reference, roi, int(area["margin"]))
-                if match is not None and match.similarity >= MIN_MATCH_SIMILARITY:
+                match = self.last_image.search(reference, roi, margin)
+                match_level = float(area.get("match") or DEFAULT_MATCH_LEVEL) / 100
+                if match is not None and match.similarity >= match_level:
                     needle_data = candidate.to_json()
                     for needle_area in needle_data.get("area", []):
                         needle_area.pop("img", None)
@@ -205,11 +213,17 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
 
     def check_asserted_screen(self, _args: dict[str, object] | None = None) -> dict[str, object] | None:
         """Search the current screenshot and report a match or the timeout."""
-        found = self._search_assert_screen_needles()
+        time_to_deadline = self.assert_screen_deadline - time.time()
+        search_ratio = (
+            FULL_SEARCH_RATIO
+            if time_to_deadline < 0 or int(time_to_deadline) % FULL_SCREEN_SEARCH_FREQUENCY == 0
+            else PARTIAL_SEARCH_RATIO
+        )
+        found = self._search_assert_screen_needles(search_ratio)
         if found is not None:
             self.assert_screen_last_check = None
             return found
-        if time.time() >= self.assert_screen_deadline:
+        if time_to_deadline < 0:
             self.assert_screen_last_check = None
             return {"timeout": 1, "failed_screens": self._failed_screens()}
         return None

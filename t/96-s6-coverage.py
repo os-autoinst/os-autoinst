@@ -56,10 +56,10 @@ def test_backend_assert_screen_helpers(monkeypatch, tmp_path):
     backend.assert_screen_deadline = 0
     assert backend.check_asserted_screen() == {"timeout": 1, "failed_screens": []}
     backend.assert_screen_deadline = 10**12
-    monkeypatch.setattr(backend, "_search_assert_screen_needles", lambda: None)
+    monkeypatch.setattr(backend, "_search_assert_screen_needles", lambda *_args: None)
     assert backend.check_asserted_screen() is None
     backend.assert_screen_deadline = 0
-    monkeypatch.setattr(backend, "_search_assert_screen_needles", lambda: {"found": 1})
+    monkeypatch.setattr(backend, "_search_assert_screen_needles", lambda *_args: {"found": 1})
     assert backend.check_asserted_screen() == {"found": 1}
     monkeypatch.setattr("os_autoinst.needle.init", lambda: None)
     monkeypatch.setattr("os_autoinst.needle.tags_search", lambda _tag: needles)
@@ -75,7 +75,7 @@ def test_backend_timeout_reports_the_failed_screen(monkeypatch, tmp_path):
         def ppm_data(self):
             return b"ppm-data"
 
-    monkeypatch.setattr(backend, "_search_assert_screen_needles", lambda: None)
+    monkeypatch.setattr(backend, "_search_assert_screen_needles", lambda *_args: None)
     backend.last_image = Image()
     backend.assert_screen_needles = [FakeNeedle()]
     backend.assert_screen_deadline = 0
@@ -93,7 +93,7 @@ def test_backend_handle_command_dispatch(monkeypatch, tmp_path):
     reply = backend.handle_command({"cmd": "set_tags_to_assert", "arguments": {"mustmatch": "tag", "timeout": 1}})
     assert reply == {"tags": ["tag"]}
     backend.assert_screen_deadline = 10**12
-    monkeypatch.setattr(backend, "_search_assert_screen_needles", lambda: None)
+    monkeypatch.setattr(backend, "_search_assert_screen_needles", lambda *_args: None)
     assert backend.handle_command({"cmd": "check_asserted_screen", "arguments": {}}) is None
     with pytest.raises(UnknownCommandError):
         backend.handle_command({"cmd": "no_such_command", "arguments": {}})
