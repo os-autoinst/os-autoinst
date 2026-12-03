@@ -102,6 +102,8 @@ class Runner:
         sys.stdout.flush()
         sys.stderr.flush()
         self.checkout_code()
+        if runtime_vars.get_var("CASEDIR"):
+            autotest.ensure_perl_host()
         self.load_schedule()
         self.start_server()
         testapi.init()
@@ -265,8 +267,6 @@ class Runner:
                 variable = f"OS_AUTOINST_IMPL_{component}"
                 runtime_vars.set_var(variable, value)
                 log.diag(f"Component registry: {variable}={value}")
-        if runtime_vars.get_var("CASEDIR"):
-            autotest.ensure_perl_host()
         self.prepare()
         self.start_autotest()
         self.create_backend()

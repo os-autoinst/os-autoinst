@@ -216,13 +216,20 @@ def test_prepare(monkeypatch: pytest.MonkeyPatch) -> None:
     instance = runner.Runner()
     calls: list[str] = []
     monkeypatch.setattr(instance, "checkout_code", lambda: calls.append("checkout"))
+    monkeypatch.setattr(runner.autotest, "ensure_perl_host", lambda: calls.append("perl-host"))
+    vars.set_var("CASEDIR", "/cases")
     monkeypatch.setattr(instance, "load_schedule", lambda: calls.append("schedule"))
     monkeypatch.setattr(instance, "start_server", lambda: calls.append("server"))
     monkeypatch.setattr(runner.testapi, "init", lambda: calls.append("testapi"))
     monkeypatch.setattr(runner.needle, "init", lambda: calls.append("needle"))
     monkeypatch.setattr(runner.runtime_vars, "save_vars", lambda: calls.append("save"))
     instance.prepare()
-    assert calls == ["checkout", "schedule", "server", "testapi", "needle", "save"]
+    assert calls == ["checkout", "perl-host", "schedule", "server", "testapi", "needle", "save"]
+
+    vars.set_var("CASEDIR", None)
+    calls.clear()
+    instance.prepare()
+    assert "perl-host" not in calls, "no Perl host without a case directory"
 
 
 def test_load_schedule_and_start_server(monkeypatch: pytest.MonkeyPatch) -> None:
