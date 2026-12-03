@@ -22,7 +22,7 @@ is qx{git grep -I -l 'like.*\$\@' t/**.t}, '', 'Use throws_ok instead of manual 
 is qx{git grep -I -l ' if \$\@'}, '', 'Use try/catch instead of manual \$\@ checks';
 is qx{git grep -I -l '^use \\(Try::Tiny\\|TryCatch\\)'}, '', 'No Try::Tiny or TryCatch necessary, use Feature::Compat::Try and later native Perl';
 is qx{git grep -I -l '\\<spurt\\>' ':!xt/01-style.t'}, '', 'No deprecated "Mojo::File::spurt", use "spew" instead';
-is qx{git grep -I -l '^use testapi' backend/ consoles/}, '', 'No backend or console files use external facing testapi';
+is qx{git grep -I -l 'import os_autoinst\\.testapi\\|from os_autoinst import testapi' -- python/os_autoinst/backend python/os_autoinst/console}, '', 'No backend or console files use external facing testapi';
 is qx{git grep -I -l -P '\\bASSETDIR\\b' -- '*.pm' ':!bmwqemu.pm' ':!t/' ':!local/' ':!external/'}, '',
   'Resolve job assets via bmwqemu::asset_path instead of ASSETDIR directly';
 is qx[git grep -l -e '^\\s*sub \\S\\+ [^(]\\+' --and --not -e 'sub [(\{]' --and --not -e 'sub \\S\\+\\s*[:(]' --and --not -e 'sub \\S\\+;' --and --not -e '# no:style:signatures' ':!external/' ':!t/48-testmodules-style.t'], '', 'All files use sub signatures everywhere (nameless and in-place definitions still allowed)';
