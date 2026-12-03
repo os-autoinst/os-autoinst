@@ -71,7 +71,6 @@ build_base_requires:
   libturbojpeg0:
   perl(Pod::Html):
   pkg-config:
-  '%opencv_require':
 
 build_requires:
   '%build_base_requires':

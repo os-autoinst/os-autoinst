@@ -25,7 +25,6 @@ Group:          Development/Tools/Other
 URL:            https://github.com/os-autoinst/os-autoinst
 Source0:        %{name}-%{version}.tar.xz
 %{perl_requires}
-%define opencv_require pkgconfig(opencv4)
 # exclude additional sub packages that would pull in a lot of extra dependencies on SLE
 %if 0%{?is_opensuse} && 0%{?suse_version} >= 1600
 %bcond_without devel_package
@@ -35,7 +34,7 @@ Source0:        %{name}-%{version}.tar.xz
 %bcond_with deps_package
 %endif
 # The following line is generated from dependencies.yaml
-%define build_base_requires %opencv_require libturbojpeg0 perl(Pod::Html) pkg-config
+%define build_base_requires libturbojpeg0 perl(Pod::Html) pkg-config
 # The following line is generated from dependencies.yaml
 %define build_requires %build_base_requires cargo cmake ninja
 # The following line is generated from dependencies.yaml
