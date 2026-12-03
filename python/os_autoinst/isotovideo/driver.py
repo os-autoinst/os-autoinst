@@ -17,7 +17,7 @@ from os_autoinst import ipc, log
 from os_autoinst import vars as runtime_vars
 
 ERR_NO_BACKEND = "no backend running"
-ERR_LEGACY_BACKEND = "the Python orchestrator requires OS_AUTOINST_IMPL_BACKEND=python"
+ERR_LEGACY_BACKEND = "the legacy Perl implementation was removed; use one of: python"
 BACKEND_PID_FILE = "os-autoinst.pid"
 BACKEND_RUN_FILE = "backend.run"
 SERIAL_REPLY_LENGTH = 2

@@ -67,7 +67,7 @@ def test_backend_implementation(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_constructor_rejects_legacy(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(driver, "backend_implementation", lambda: "legacy")
-    with pytest.raises(RuntimeError, match="requires OS_AUTOINST_IMPL_BACKEND=python"):
+    with pytest.raises(RuntimeError, match="legacy Perl implementation was removed; use one of: python"):
         driver.Driver()
 
 

@@ -168,7 +168,12 @@ def test_apply_params_overrides_loaded_variables() -> None:
     assert vars.get_var("LOWER") == "2"
 
 
-def test_legacy_selection_warns(capsys: pytest.CaptureFixture[str]) -> None:
-    cli._warn_legacy_selection({"AUTOTEST": "legacy", "BACKEND": "python"})
-
-    assert "running the Python stack instead of AUTOTEST" in capsys.readouterr().err
+def test_legacy_selection_is_rejected_for_every_component() -> None:
+    for component in sorted(cli.BASE_COMPONENTS):
+        variable = f"OS_AUTOINST_IMPL_{component}"
+        allowed = ", ".join(sorted(cli.COMPONENT_VALUES.get(component, cli.VALID_IMPLS)))
+        with pytest.raises(
+            cli.ComponentRegistryError,
+            match=rf"{variable}='legacy'.*the legacy Perl implementation was removed; use one of: {allowed}",
+        ):
+            cli.resolve_component_registry([], env={}, variables={variable: "legacy"})

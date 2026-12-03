@@ -49,7 +49,8 @@ OPTION_TO_KEY = {
     "version": "version",
     "exit-status-from-test-results": "exit_status",
 }
-VALID_IMPLS = {"legacy", "rust", "python"}
+VALID_IMPLS = {"rust", "python"}
+REMOVED_IMPLS = {"legacy"}
 COMPONENT_VALUES = {
     "VIDEOENCODER": {"rust"},
     "SND2PNG": {"rust"},
@@ -186,6 +187,10 @@ def resolve_component_registry(
         default = COMPONENT_DEFAULTS.get(component, "python")
         value = str(source_env[variable] if variable in source_env else source_vars.get(variable, default))
         allowed = COMPONENT_VALUES.get(component, VALID_IMPLS)
+        if value in REMOVED_IMPLS:
+            msg = f"FATAL: {variable}='{value}' is no longer supported: the legacy Perl implementation was removed; "
+            msg += "use one of: " + ", ".join(sorted(allowed))
+            raise ComponentRegistryError(msg)
         if value not in allowed:
             msg = f"FATAL: Invalid implementation for {variable}: '{value}'. Must be one of: "
             msg += ", ".join(sorted(allowed))
@@ -200,14 +205,6 @@ def _apply_params(params: list[str]) -> None:
         match = PARAM_RE.match(argument)
         if match:
             runtime_vars.set_var(match.group(1).upper(), match.group(2))
-
-
-def _warn_legacy_selection(registry: dict[str, str]) -> None:
-    legacy = sorted(name for name, value in registry.items() if value == "legacy")
-    if legacy:
-        sys.stderr.write(
-            f"The legacy Perl implementation was removed; running the Python stack instead of {', '.join(legacy)}\n"
-        )
 
 
 def _handle_shutdown(runner: Runner, code: int) -> int:
@@ -261,8 +258,7 @@ def _run(
     if options["version"]:
         sys.stdout.write(_version_string() + "\n")
         return EXIT_STATUS_OK, False
-    initial_registry = resolve_component_registry(params, variables={})
-    _warn_legacy_selection(initial_registry)
+    resolve_component_registry(params, variables={})
     _apply_environment(options)
     runtime_vars.load_vars()
     _apply_params(params)

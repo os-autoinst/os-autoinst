@@ -7,8 +7,9 @@ requires an explicit integration-worker pull request:
 
 1. **Component Registry Variables & Values**:
    - Environment variables: `OS_AUTOINST_IMPL_<COMPONENT>`.
-   - Allowed values: `legacy`, `rust`, `python` (case-sensitive).
-   - Default: `legacy`.
+   - Allowed values: `python` (default); `rust` for `VIDEOENCODER` and `SND2PNG`.
+   - Removed value: `legacy` is rejected with an error naming the removed Perl
+     implementation and the accepted values; it never falls back or warns.
    - Error behavior: Unrecognized values cause immediate fatal termination
      identifying both the variable and invalid value.
    - Persistence: Resolved component map logged and recorded in `vars.json`.
