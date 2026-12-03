@@ -23,11 +23,23 @@ package basic_needle {
         my %area = (type => 'match', match => $match_level, margin => $margin,
             xpos => 0, ypos => 0, width => $image->xres, height => $image->yres,
             img => $image);
-        my $self = {name => $name, png => $image_path, area => [\%area]};
+        my $self = {
+            name => $name,
+            png => $image_path,
+            file => undef,
+            tags => [],
+            properties => [],
+            unregistered => undef,
+            area => [\%area],
+        };
         return bless $self, $classname;
     }
 
     sub get_image ($self, $area = undef) { ($area // $self->{area}->[0])->{img} }
+
+    sub has_property ($self, $property_name) { 0 }
+
+    sub get_property_value ($self, $property_name) { undef }
 
     sub from_paths ($needle_paths, @args) { [map { basic_needle->new($_, @args) } @$needle_paths] }
 }    # uncoverable statement

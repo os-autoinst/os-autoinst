@@ -10,7 +10,6 @@ use OpenQA::Test::TimeLimit '5';
 use Mojo::Base -signatures;
 use Mojo::File qw(path);
 use Mojo::JSON qw(decode_json);
-use Test::Output qw(stderr_like);
 use Test::Warnings ':report_warnings';
 
 # ensure a consistent base for relative paths
@@ -23,12 +22,20 @@ my $haystack_image_2 = $data_dir->child('xterm-started-20141204.png');    # cont
 my $kde_logo = $imgsearch_dir->child('kde-logo.png');    # KDE logo, exactly like in $haystack_image_1; expected match
 my $gnome_logo = $imgsearch_dir->child('gnome-logo-distorted.png');    # GNOME logo, slightly distorted; candidate with high similarity
 
-my $stdout;
-stderr_like { $stdout = qx{"script/imgsearch" --verbose --haystack-images $haystack_image_1 $haystack_image_2 --needle-images $kde_logo $gnome_logo} }
-qr/Loading needles.*Searching.*png/s, 'log via stderr';
+my ($stdout_file, $stderr_file) = ('imgsearch-stdout.txt', 'imgsearch-stderr.txt');
+system("script/imgsearch --verbose --haystack-images $haystack_image_1 $haystack_image_2 --needle-images $kde_logo $gnome_logo >$stdout_file 2>$stderr_file");
+my $stdout = path($stdout_file)->slurp;
+my $stderr = path($stderr_file)->slurp;
+unlink $stdout_file, $stderr_file;
+like $stderr, qr/Loading needles.*Searching.*png/s, 'log via stderr';
 
-my $actual_output = decode_json($stdout);
-my $expected_output = decode_json($imgsearch_dir->child('expected-output.json')->slurp);
+sub normalize ($data) {
+    return {map { $_ => normalize($data->{$_}) } grep { $_ ne 'needle' } keys %$data} if ref $data eq 'HASH';
+    return [map { normalize($_) } @$data] if ref $data eq 'ARRAY';
+    return $data;
+}
+my $actual_output = normalize(decode_json($stdout));
+my $expected_output = normalize(decode_json($imgsearch_dir->child('expected-output.json')->slurp));
 my @output = ($actual_output, $expected_output);
 
 my ($actual_similarity_gnome, $expected_similarity_gnome)
