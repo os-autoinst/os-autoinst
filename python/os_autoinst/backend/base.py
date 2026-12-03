@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import importlib
 import os
@@ -210,8 +211,26 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
             return found
         if time.time() >= self.assert_screen_deadline:
             self.assert_screen_last_check = None
-            return {"timeout": 1, "failed_screens": []}
+            return {"timeout": 1, "failed_screens": self._failed_screens()}
         return None
+
+    def _failed_screens(self) -> list[dict[str, object]]:
+        """Return the current screen and candidates for a timeout."""
+        if self.last_image is None:
+            return []
+        candidates: list[dict[str, object]] = []
+        for candidate in self.assert_screen_needles:
+            data = candidate.to_json()
+            for area in data.get("area", []):
+                area.pop("img", None)
+            candidates.append(data)
+        return [
+            {
+                "candidates": candidates,
+                "image": base64.b64encode(self.last_image.ppm_data()).decode(),
+                "frame": self.video_frame_number,
+            }
+        ]
 
     def handle_command(self, cmd: dict[str, object]) -> object:
         """Dispatch one command mapping by method name."""

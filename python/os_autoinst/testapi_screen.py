@@ -78,7 +78,7 @@ def _prepare_timeout_pause(cur: object, mustmatch: object, check: int, rsp: dict
         detail = cur.record_screenfail(  # type: ignore[attr-defined]
             needles=final.get("candidates"), tags=tags, result="unk", frame=final.get("frame")
         )
-        _write_screenshot(detail)
+        _write_screenshot(detail, final.get("image"))
 
 
 def _report_timeout(mustmatch: object, check: int, timeout: float, rsp: dict[str, object]) -> bool:
@@ -92,8 +92,8 @@ def _report_timeout(mustmatch: object, check: int, timeout: float, rsp: dict[str
     return bool(autotest.query_isotovideo("report_timeout", {"tags": tags, "msg": status_message, "check": check}))
 
 
-def _write_screenshot(detail: object) -> None:
-    """Write the backend's last screenshot under a recorded result name if missing."""
+def _write_screenshot(detail: object, image: object = None) -> None:
+    """Write a recorded screen's image, or the backend's last one, under its result name."""
     from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
     from os_autoinst.basetest import result_dir  # ruff: ignore[import-outside-top-level]
 
@@ -102,9 +102,12 @@ def _write_screenshot(detail: object) -> None:
     path = result_dir() / str(detail["screenshot"])
     if path.exists():
         return
-    rsp = autotest.query_isotovideo("backend_last_screenshot_data")
-    if isinstance(rsp, dict) and rsp.get("image"):
-        path.write_bytes(base64.b64decode(str(rsp["image"])))
+    data = image
+    if not data:
+        rsp = autotest.query_isotovideo("backend_last_screenshot_data")
+        data = rsp.get("image") if isinstance(rsp, dict) else None
+    if data:
+        path.write_bytes(base64.b64decode(str(data)))
 
 
 def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int) -> dict[str, object] | None:
@@ -150,7 +153,7 @@ def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int
                 overall=None if check else "fail",
                 frame=failure.get("frame"),  # type: ignore[arg-type]
             )
-            _write_screenshot(detail)
+            _write_screenshot(detail, failure.get("image"))
     if check:
         return None
     if not failed and cur:

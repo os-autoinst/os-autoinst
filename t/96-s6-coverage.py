@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import base64
 import types
 
 import pytest
@@ -65,6 +66,24 @@ def test_backend_assert_screen_helpers(monkeypatch, tmp_path):
     backend.variables["VERSION"] = "1"
     backend.reload_needles()
     assert needles[0].unregistered is True
+
+
+def test_backend_timeout_reports_the_failed_screen(monkeypatch, tmp_path):
+    backend = Backend({"CASEDIR": str(tmp_path)})
+
+    class Image:
+        def ppm_data(self):
+            return b"ppm-data"
+
+    monkeypatch.setattr(backend, "_search_assert_screen_needles", lambda: None)
+    backend.last_image = Image()
+    backend.assert_screen_needles = [FakeNeedle()]
+    backend.assert_screen_deadline = 0
+    response = backend.check_asserted_screen()
+    assert response["timeout"] == 1
+    screen = response["failed_screens"][0]
+    assert screen["image"] == base64.b64encode(b"ppm-data").decode()
+    assert screen["candidates"][0]["file"] == "fake.png"
 
 
 def test_backend_handle_command_dispatch(monkeypatch, tmp_path):
