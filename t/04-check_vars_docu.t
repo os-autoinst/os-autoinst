@@ -76,7 +76,7 @@ EO_HEADER
             unless ($documented_vars{$backend}{$var}) {
                 $error_found = 1;    # uncoverable statement
                 $documented_vars{$backend}{$var} = ['', '', ''];    # uncoverable statement
-                fail "missing documentation for backend $backend variable $var, please update backend_vars";
+                fail "missing documentation for backend $backend variable $var, please update backend_vars";    # uncoverable statement
             }
             my @var_docu = @{$documented_vars{$backend}{$var}};
             # Escape pipes for Markdown
