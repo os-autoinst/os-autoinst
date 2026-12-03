@@ -194,6 +194,14 @@ def resolve_component_registry(
     return result
 
 
+def _apply_params(params: list[str]) -> None:
+    """Apply ``KEY=value`` arguments on top of the loaded job variables."""
+    for argument in params:
+        match = PARAM_RE.match(argument)
+        if match:
+            runtime_vars.set_var(match.group(1).upper(), match.group(2))
+
+
 def _warn_legacy_selection(registry: dict[str, str]) -> None:
     legacy = sorted(name for name, value in registry.items() if value == "legacy")
     if legacy:
@@ -257,6 +265,7 @@ def _run(
     _warn_legacy_selection(initial_registry)
     _apply_environment(options)
     runtime_vars.load_vars()
+    _apply_params(params)
     registry = resolve_component_registry(params)
     from os_autoinst import autotest, log  # ruff: ignore[import-outside-top-level]
     from os_autoinst.isotovideo import runner as runner_module  # ruff: ignore[import-outside-top-level]

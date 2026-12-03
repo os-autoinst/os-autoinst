@@ -159,6 +159,15 @@ def test_resolve_component_registry_global_sources(monkeypatch: pytest.MonkeyPat
     assert registry["BACKEND"] == "python"
 
 
+def test_apply_params_overrides_loaded_variables() -> None:
+    vars.clear_vars()
+    vars.set_var("BACKEND", "null")
+    cli._apply_params(["BACKEND=qemu", "lower=2", "not-a-param"])
+
+    assert vars.get_var("BACKEND") == "qemu"
+    assert vars.get_var("LOWER") == "2"
+
+
 def test_legacy_selection_warns(capsys: pytest.CaptureFixture[str]) -> None:
     cli._warn_legacy_selection({"AUTOTEST": "legacy", "BACKEND": "python"})
 
