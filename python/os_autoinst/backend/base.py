@@ -100,6 +100,7 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
         self.assert_screen_check: object = None
         self.assert_screen_last_check: object = None
         self.assert_screen_needles: list[object] = []
+        self.assert_screen_candidates: list[dict[str, object]] = []
         self.assert_screen_tags: list[str] = []
         self.assert_screen_deadline = 0.0
         self.stall_detected = 0
@@ -217,29 +218,48 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
             if excludes:
                 scene.close()
 
+    @staticmethod
+    def _candidate_error(matched_areas: list[dict[str, object]]) -> float:
+        """Map the mean similarity to the score openQA decodes from a candidate error."""
+        similarities = [float(area.get("similarity") or 0.0) for area in matched_areas]
+        similarity = sum(similarities) / len(similarities) if similarities else 0.0
+        return round((1.0 - similarity) ** 2, 6)
+
+    @staticmethod
+    def _candidate_needle(needle_object: object) -> dict[str, object]:
+        """Serialize a needle for the result details without its decoded image."""
+        data = needle_object.to_json()  # type: ignore[attr-defined]
+        for area in data.get("area", []):  # type: ignore[union-attr]
+            area.pop("img", None)
+        return data
+
     def _search_assert_screen_needles(self, search_ratio: float = PARTIAL_SEARCH_RATIO) -> dict[str, object] | None:
         if self.last_image is None:
             return None
+        candidates: list[dict[str, object]] = []
         for candidate in self.assert_screen_needles:
             if getattr(candidate, "unregistered", None):
                 continue
             matched_areas = self._search_candidate(candidate, search_ratio)
-            if not matched_areas:
-                continue
-            if not all(matched_area["result"] == "ok" for matched_area in matched_areas):
-                continue
-            needle_data = candidate.to_json()
-            for needle_area in needle_data.get("area", []):
-                needle_area.pop("img", None)
-            return {
-                "found": {
-                    "needle": needle_data,
-                    "area": matched_areas,
-                    "error": 0,
-                    "json": candidate.file,
-                },
-                "frame": self.video_frame_number,
+            record: dict[str, object] = {
+                "needle": self._candidate_needle(candidate),
+                "area": matched_areas,
+                "error": self._candidate_error(matched_areas),
             }
+            candidates.append(record)
+            if matched_areas and all(matched_area["result"] == "ok" for matched_area in matched_areas):
+                self.assert_screen_candidates = candidates[:-1]
+                return {
+                    "found": {
+                        "needle": record["needle"],
+                        "area": matched_areas,
+                        "error": record["error"],
+                        "json": candidate.file,
+                    },
+                    "candidates": candidates[:-1],
+                    "frame": self.video_frame_number,
+                }
+        self.assert_screen_candidates = candidates
         return None
 
     def reload_needles(self, args: dict[str, object] | None = None) -> None:
@@ -275,12 +295,13 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
         """Return the current screen and candidates for a timeout."""
         if self.last_image is None:
             return []
-        candidates: list[dict[str, object]] = []
-        for candidate in self.assert_screen_needles:
-            data = candidate.to_json()
-            for area in data.get("area", []):
-                area.pop("img", None)
-            candidates.append(data)
+        candidates = self.assert_screen_candidates
+        if not candidates:
+            candidates = [
+                {"needle": self._candidate_needle(candidate), "area": [], "error": 1.0}
+                for candidate in self.assert_screen_needles
+                if not getattr(candidate, "unregistered", None)
+            ]
         return [
             {
                 "candidates": candidates,

@@ -83,7 +83,9 @@ def test_backend_timeout_reports_the_failed_screen(monkeypatch, tmp_path):
     assert response["timeout"] == 1
     screen = response["failed_screens"][0]
     assert screen["image"] == base64.b64encode(b"ppm-data").decode()
-    assert screen["candidates"][0]["area"]
+    assert screen["candidates"][0]["needle"]["area"]
+    assert screen["candidates"][0]["area"] == []
+    assert screen["candidates"][0]["error"] > 0.99
 
 
 def test_backend_handle_command_dispatch(monkeypatch, tmp_path):
