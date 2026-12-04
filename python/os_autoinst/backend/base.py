@@ -169,48 +169,77 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
             log.fctinfo(f"NO matching needles for {','.join(self.assert_screen_tags)}")
         return {"tags": self.assert_screen_tags}
 
+    @staticmethod
+    def _matched_area(
+        match: core.Match | None,
+        area: dict[str, object],
+    ) -> dict[str, object]:
+        match_level = float(area.get("match") or DEFAULT_MATCH_LEVEL) / 100
+        similarity = match.similarity if match is not None else 0.0
+        matched_area: dict[str, object] = {
+            "similarity": similarity,
+            "x": match.x if match is not None else 0,
+            "y": match.y if match is not None else 0,
+            "w": int(area["width"]),
+            "h": int(area["height"]),
+            "result": "ok" if match is not None and similarity >= match_level else "fail",
+        }
+        if area.get("click_point"):
+            matched_area["click_point"] = area["click_point"]
+        return matched_area
+
+    def _search_candidate(self, candidate: object, search_ratio: float) -> list[dict[str, object]]:
+        reference = candidate.get_image()
+        if reference is None:
+            return []
+        area_definitions = getattr(candidate, "area", [])
+        excludes = [area for area in area_definitions if area.get("type") == "exclude"]
+        scene = self.last_image
+        if excludes:
+            scene = scene.copy()
+            for area in excludes:
+                scene.replace_rect(
+                    int(area["xpos"]),
+                    int(area["ypos"]),
+                    int(area["width"]),
+                    int(area["height"]),
+                )
+        try:
+            matched_areas: list[dict[str, object]] = []
+            for area in area_definitions:
+                if area.get("type") != "match":
+                    continue
+                margin = int(area["margin"] + search_ratio * (SEARCH_REFERENCE_WIDTH - area["margin"]))
+                roi = core.Rect(int(area["xpos"]), int(area["ypos"]), int(area["width"]), int(area["height"]))
+                matched_areas.append(self._matched_area(scene.search(reference, roi, margin), area))
+            return matched_areas
+        finally:
+            if excludes:
+                scene.close()
+
     def _search_assert_screen_needles(self, search_ratio: float = PARTIAL_SEARCH_RATIO) -> dict[str, object] | None:
         if self.last_image is None:
             return None
         for candidate in self.assert_screen_needles:
             if getattr(candidate, "unregistered", None):
                 continue
-            reference = candidate.get_image()
-            if reference is None:
+            matched_areas = self._search_candidate(candidate, search_ratio)
+            if not matched_areas:
                 continue
-            matched_areas: list[dict[str, object]] = []
-            for area in getattr(candidate, "area", []):
-                if area.get("type") != "match":
-                    continue
-                margin = int(area["margin"] + search_ratio * (SEARCH_REFERENCE_WIDTH - area["margin"]))
-                roi = core.Rect(int(area["xpos"]), int(area["ypos"]), int(area["width"]), int(area["height"]))
-                match = self.last_image.search(reference, roi, margin)
-                match_level = float(area.get("match") or DEFAULT_MATCH_LEVEL) / 100
-                similarity = match.similarity if match is not None else 0.0
-                matched_area: dict[str, object] = {
-                    "similarity": similarity,
-                    "x": match.x if match is not None else 0,
-                    "y": match.y if match is not None else 0,
-                    "w": int(area["width"]),
-                    "h": int(area["height"]),
-                    "result": "ok" if match is not None and similarity >= match_level else "fail",
-                }
-                if area.get("click_point"):
-                    matched_area["click_point"] = area["click_point"]
-                matched_areas.append(matched_area)
-            if matched_areas and all(matched_area["result"] == "ok" for matched_area in matched_areas):
-                needle_data = candidate.to_json()
-                for needle_area in needle_data.get("area", []):
-                    needle_area.pop("img", None)
-                return {
-                    "found": {
-                        "needle": needle_data,
-                        "area": matched_areas,
-                        "error": 0,
-                        "json": candidate.file,
-                    },
-                    "frame": self.video_frame_number,
-                }
+            if not all(matched_area["result"] == "ok" for matched_area in matched_areas):
+                continue
+            needle_data = candidate.to_json()
+            for needle_area in needle_data.get("area", []):
+                needle_area.pop("img", None)
+            return {
+                "found": {
+                    "needle": needle_data,
+                    "area": matched_areas,
+                    "error": 0,
+                    "json": candidate.file,
+                },
+                "frame": self.video_frame_number,
+            }
         return None
 
     def reload_needles(self, args: dict[str, object] | None = None) -> None:

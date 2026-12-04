@@ -37,6 +37,11 @@ def load(path: Path | None = None) -> ctypes.CDLL:
         "tinycv_image_xres": ([ctypes.c_void_p], ctypes.c_long),
         "tinycv_image_yres": ([ctypes.c_void_p], ctypes.c_long),
         "tinycv_image_destroy": ([ctypes.c_void_p], None),
+        "tinycv_image_copy": ([ctypes.c_void_p], ctypes.c_void_p),
+        "tinycv_image_replacerect": (
+            [ctypes.c_void_p, ctypes.c_long, ctypes.c_long, ctypes.c_long, ctypes.c_long],
+            ctypes.c_int,
+        ),
         "tinycv_image_similarity": ([ctypes.c_void_p, ctypes.c_void_p], ctypes.c_double),
         "tinycv_image_scale": ([ctypes.c_void_p, ctypes.c_int, ctypes.c_int], ctypes.c_void_p),
         "tinycv_image_search": (
@@ -124,6 +129,14 @@ class Image:
     def write(self, path: str | Path) -> bool:
         """Encode to PNG or PPM, chosen by extension."""
         return _call("tinycv_image_write", self._pointer, os.fsencode(path)) == 1
+
+    def copy(self) -> Image:
+        """Return an independent copy of the image."""
+        return Image(_call("tinycv_image_copy", self._pointer))  # type: ignore[arg-type]
+
+    def replace_rect(self, x: int, y: int, width: int, height: int) -> bool:
+        """Fill a rectangle green like the legacy ``replacerect``."""
+        return _call("tinycv_image_replacerect", self._pointer, x, y, width, height) == 0
 
     def scale(self, width: int, height: int) -> Image:
         """Return a scaled copy with the Rust core's OpenCV-compatible filter."""

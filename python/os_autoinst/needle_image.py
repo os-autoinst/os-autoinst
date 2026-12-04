@@ -13,7 +13,6 @@ from os_autoinst import core
 if TYPE_CHECKING:
     from os_autoinst.needle import Needle
 
-SYM_REPLACERECT = "tinycv_image_replacerect"
 SYM_COPYRECT = "tinycv_image_copyrect"
 
 _image_cache: dict[str, dict[str, object]] = {}
@@ -22,11 +21,7 @@ _image_cache_tick = 0
 
 def replace_image_rect(image: core.Image, x: int, y: int, width: int, height: int) -> None:
     """Mask specified rectangular region of image with zero pixels."""
-    lib = core.load()
-    fn = getattr(lib, SYM_REPLACERECT)
-    fn.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_long, ctypes.c_long, ctypes.c_long]
-    fn.restype = None
-    fn(image.pointer, x, y, width, height)
+    image.replace_rect(x, y, width, height)
 
 
 def copy_image_rect(image: core.Image, x: int, y: int, width: int, height: int) -> core.Image | None:
