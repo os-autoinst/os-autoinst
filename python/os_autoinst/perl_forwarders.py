@@ -21,6 +21,23 @@ DISTRIBUTION_METHODS = tuple(
 
 DISTRIBUTION_CALLS = tuple(name for name in DISTRIBUTION_METHODS if name != DISTRIBUTION_GUARD)
 
+NEEDLE_OBJECT_METHODS = frozenset({
+    "area",
+    "file",
+    "get_image",
+    "get_property_value",
+    "has_property",
+    "has_tag",
+    "name",
+    "png",
+    "properties",
+    "register",
+    "tags",
+    "to_json",
+    "unregister",
+    "unregistered",
+})
+
 BASETEST_METHODS = (
     "capture_filename",
     "compute_test_execution_time",
@@ -432,6 +449,7 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
         },
         accessors=False,
         block_form=frozenset({"wait_screen_change", "assert_screen_change"}),
+        object_methods=NEEDLE_OBJECT_METHODS,
         extra=(
             "sub wait_screen_change : prototype(&@) {\n"
             "    my ($code, $timeout, %args) = @_;\n"
@@ -477,7 +495,7 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
         positional_only=True,
         variables=(("%", "needles"), ("%", "tags"), ("$", "cleanuphandler")),
         callbacks=frozenset({"cleanuphandler"}),
-        object_methods=frozenset({"has_tag", "has_property", "get_property_value", "unregister", "register"}),
+        object_methods=NEEDLE_OBJECT_METHODS,
         aliases={"tags": "tags_search", "all": "all_needles"},
         extra="sub new ($class, @args) { _rpc('Needle', @args) }\n",
         list_returns=frozenset({"all"}),
@@ -631,25 +649,28 @@ TEMPLATE = textwrap.dedent(
 ).lstrip()
 
 OBJECT_CLASS = """
-package __MODULE__::Object;
+package needle::Object;
 
 our $AUTOLOAD;
 
-sub new ($class, $handle) { bless \\$handle, $class }
+sub new ($class, $value) { bless {%$value}, $class }
 sub DESTROY ($self) { }
 sub AUTOLOAD ($self, @args) {
     my ($method) = $AUTOLOAD =~ /::([^:]+)$/;
-    return __MODULE__::_rpc('object_method', $$self, $method, @args);
+    return needle::_rpc('object_method', $self->{handle}, $method, @args);
 }
 """
 
 OBJECT_HELPERS = (
     "sub _object ($value) {\n"
-    "    return ref $value eq 'HASH' && exists $value->{handle}"
-    " ? __MODULE__::Object->new($value->{handle}) : $value;\n"
+    "    return $value unless ref $value eq 'HASH' && exists $value->{handle};\n"
+    "    require needle;\n"
+    "    return needle::Object->new($value);\n"
     "}\n"
     "sub _objects ($value) {\n"
-    "    return [map { _object($_) } @$value] if ref $value eq 'ARRAY';\n"
+    "    return [map { _objects($_) } @$value] if ref $value eq 'ARRAY';\n"
+    "    return {map { $_ => _objects($value->{$_}) } keys %$value}\n"
+    "      if ref $value eq 'HASH' && !exists $value->{handle};\n"
     "    return _object($value);\n"
     "}\n"
 )
@@ -788,11 +809,7 @@ def render(module: str) -> str:
         named_suffix=", {}" if spec.positional_only else "",
         subs=_subs(spec),
         rpc_return="return _objects($ret);" if spec.object_methods else "return $ret;",
-        object_block=(
-            OBJECT_HELPERS.replace("__MODULE__", module) + OBJECT_CLASS.replace("__MODULE__", module)
-            if spec.object_methods
-            else ""
-        ),
+        object_block=(OBJECT_HELPERS + (OBJECT_CLASS if module == "needle" else "") if spec.object_methods else ""),
         tie_class=TIE_CLASS.replace("__MODULE__", module) if spec.variables else "",
         tie_blocks=_tie_blocks(module, spec.variables),
     )

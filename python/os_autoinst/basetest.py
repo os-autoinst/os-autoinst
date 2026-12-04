@@ -28,6 +28,7 @@ from pathlib import Path
 
 from os_autoinst import core, log
 from os_autoinst import vars as autoinst_vars
+from os_autoinst.needle import wrap_match
 
 MAX_TITLE_LENGTH = 20
 DEFAULT_MAX_STEPS = 50_000
@@ -450,6 +451,7 @@ class BaseTest:
         img = core.Image.read(imgpath)
         found = rsp.get("found")
         if isinstance(found, dict):
+            found = wrap_match(found)
             self.record_screenmatch(img, found, [mustmatch], rsp.get("candidates"))  # type: ignore[arg-type]
             log.fctres(f"found {mustmatch}")
             return found

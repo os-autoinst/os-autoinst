@@ -11,13 +11,14 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from os_autoinst import autotest, needle, perl_forwarders, perl_host, testapi, testapi_vars
+from os_autoinst import autotest, needle, perl_forwarders, perl_host, testapi, testapi_screen, testapi_vars
 
 MAIN_PM = textwrap.dedent(
     """
     use needle;
     use osutils;
     use noexport;
+    use patterns;
     use reader;
     use reassign;
     use sample;
@@ -118,6 +119,32 @@ READER_PM = textwrap.dedent(
         $fresh->unregister('test-reason');
         $fresh->register();
         testapi::set_var('RE_REGISTERED', $fresh->has_tag('core') ? 1 : 0);
+        return 1;
+    }
+    1;
+    """
+).lstrip()
+
+PATTERNS_PM = textwrap.dedent(
+    """
+    package patterns;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub run ($self) {
+        my $selected = check_screen([qw(current-pattern-selected on-category)], 0);
+        testapi::set_var('SELECTED_REF', ref $selected->{needle});
+        my $on_category = 0;
+        if ($selected && $selected->{needle}->has_tag('on-category')) {
+            $on_category = 1;
+        }
+        testapi::set_var('SELECTED_TAG', $on_category);
+        testapi::set_var('SELECTED_TAGS', join(',', @{$selected->{needle}->{tags}}));
+        testapi::set_var('SELECTED_NAME', $selected->{needle}->name);
+        testapi::set_var('SELECTED_AREA_COUNT', scalar @{$selected->{needle}->area});
+        my $on_pattern = assert_screen('on-pattern');
+        testapi::set_var('ASSERT_REF', ref $on_pattern->{needle});
+        testapi::set_var('MATCH_TAG', testapi::match_has_tag('on-category') ? 1 : 0);
         return 1;
     }
     1;
@@ -243,6 +270,7 @@ def _start_host(tmp_path: Path) -> perl_host.PerlHost:
         ("autotest_plain", AUTOTEST_PLAIN_PM),
         ("var_module", VAR_MODULE_PM),
         ("named_module", NAMED_MODULE_PM),
+        ("patterns", PATTERNS_PM),
     )
     for name, source in sources:
         (class_dir / f"{name}.pm").write_text(source, encoding="utf-8")
@@ -415,6 +443,34 @@ def test_variable_reads_carry_live_objects(host: perl_host.PerlHost, tmp_path: P
     assert testapi.get_var("TAGS_ELEM") == "needle::Object"
     assert testapi.get_var("NEW_NEEDLE") == "needle::Object:1"
     assert testapi.get_var("RE_REGISTERED") == 1
+
+
+def test_screen_matches_are_blessed_needle_objects(host: perl_host.PerlHost, monkeypatch: pytest.MonkeyPatch) -> None:
+    testapi_screen.last_matched_needle = None
+    found = {
+        "needle": {
+            "name": "current-pattern-selected",
+            "tags": ["current-pattern-selected", "on-category"],
+            "properties": [{"name": "workaround", "value": "bsc#1"}],
+            "area": [{"type": "match", "x": 1, "y": 2, "w": 3, "h": 4}],
+            "file": "current-pattern-selected.json",
+            "png": "/needles/current-pattern-selected.png",
+            "unregistered": None,
+        },
+        "area": [{"x": 1, "y": 2, "w": 3, "h": 4, "result": "ok"}],
+        "error": 0,
+        "json": "current-pattern-selected.json",
+    }
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda *_args, **_kwargs: {"found": found})
+    result = host.run_module("patterns")
+    assert result["status"] == "ok", result
+    assert testapi.get_var("SELECTED_REF") == "needle::Object"
+    assert testapi.get_var("SELECTED_TAG") == 1
+    assert testapi.get_var("SELECTED_TAGS") == "current-pattern-selected,on-category"
+    assert testapi.get_var("SELECTED_NAME") == "current-pattern-selected"
+    assert testapi.get_var("SELECTED_AREA_COUNT") == 1
+    assert testapi.get_var("ASSERT_REF") == "needle::Object"
+    assert testapi.get_var("MATCH_TAG") == 1
 
 
 def test_coderef_variable_is_called_back_into_perl(host: perl_host.PerlHost, tmp_path: Path) -> None:

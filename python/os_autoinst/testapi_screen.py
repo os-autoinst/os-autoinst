@@ -8,6 +8,7 @@ import base64
 from typing import TYPE_CHECKING
 
 from os_autoinst import log
+from os_autoinst.needle import wrap_match
 from os_autoinst.testapi_input import send_key
 from os_autoinst.testapi_vars import DEFAULT_ASSERT_TIMEOUT, DEFAULT_WAIT_TIMEOUT, _scale_timeout
 
@@ -134,6 +135,7 @@ def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int
 
     found = rsp.get("found")
     if found:
+        found = wrap_match(found) if isinstance(found, dict) else found
         tags = rsp.get("tags") or ([mustmatch] if isinstance(mustmatch, str) else mustmatch)
         if cur:
             detail = cur.record_screenmatch(None, found, tags, rsp.get("candidates"))  # type: ignore[arg-type]

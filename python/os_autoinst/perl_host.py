@@ -379,7 +379,10 @@ class PerlHost:
         if target is None:
             msg = f"unknown &{module} object handle {handle}"
             raise RuntimeError(msg)
-        return self._export(module, getattr(target, method)(*args[2:]))
+        member = getattr(target, method)
+        if callable(member):
+            return self._export(module, member(*args[2:]))
+        return self._export(module, member)
 
     def _callable_args(self, value: object) -> object:
         """Turn registered Perl callback handles into callables, recursively."""
@@ -393,7 +396,7 @@ class PerlHost:
 
     def _export(self, module: str, value: object) -> object:
         """Replace module objects with handles Perl can carry over JSON."""
-        import importlib  # ruff: ignore[import-outside-top-level]
+        from os_autoinst.needle import Needle  # ruff: ignore[import-outside-top-level]
 
         if isinstance(value, (list, tuple)):
             return [self._export(module, item) for item in value]
@@ -401,13 +404,18 @@ class PerlHost:
             return {str(key): self._export(module, item) for key, item in value.items()}
         if isinstance(value, Path):
             return str(value)
-        target = _DISPATCH_MODULES.get(module, module).replace("::", ".")
-        needle_class = getattr(importlib.import_module(f"os_autoinst.{target}"), "Needle", None)
-        if needle_class is None or not isinstance(value, needle_class):
+        if not isinstance(value, Needle):
             return value
         self._next_handle += 1
         self._handles[self._next_handle] = value
-        return {"handle": self._next_handle}
+        payload = value.to_json()
+        areas = payload.get("area")
+        if isinstance(areas, list):
+            payload["area"] = [
+                {key: item for key, item in area.items() if key != "img"} if isinstance(area, dict) else area
+                for area in areas
+            ]
+        return {**payload, "handle": self._next_handle}
 
     def _variable_call(
         self,

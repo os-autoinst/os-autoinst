@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-from os_autoinst import autotest, testapi, testapi_screen, vars
+from os_autoinst import autotest, needle, testapi, testapi_screen, vars
 
 
 @pytest.fixture(autouse=True)
@@ -69,9 +69,13 @@ def test_screen_match_and_tags(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_cur = MagicMock()
     monkeypatch.setattr(autotest, "get_current_test", lambda: fake_cur)
 
-    assert testapi.assert_screen("tag1") == fake_found
+    matched = testapi.assert_screen("tag1")
+    assert isinstance(matched["needle"], needle.Needle)
+    assert matched["needle"].name == "n1"
+    assert matched["needle"].has_tag("tag1")
+    assert matched["area"] == fake_found["area"]
     assert fake_cur.record_screenmatch.called
-    assert testapi_screen.last_matched_needle == fake_found
+    assert testapi_screen.last_matched_needle == matched
     assert testapi.match_has_tag("tag1")
     assert not testapi.match_has_tag("other")
 
@@ -118,7 +122,7 @@ def test_assert_screen_timeout_pauses_and_retries(monkeypatch: pytest.MonkeyPatc
 
     monkeypatch.setattr(autotest, "query_isotovideo", query)
     monkeypatch.setattr(autotest, "get_current_test", lambda: None)
-    assert testapi.assert_screen("on_prompt", timeout=5) == fake_found
+    assert testapi.assert_screen("on_prompt", timeout=5)["needle"].has_tag("on_prompt")
     assert any(call[0] == "is_configured_to_pause_on_timeout" for call in calls)
     assert any(call[0] == "backend_reload_needles" for call in calls)
     timeout_call = next(call for call in calls if call[0] == "report_timeout")
@@ -186,7 +190,7 @@ def test_screen_edge_results(monkeypatch: pytest.MonkeyPatch) -> None:
 
     found = {"needle": {"name": "n"}}
     monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: {"found": found})
-    assert testapi.assert_screen("tag") == found
+    assert testapi.assert_screen("tag")["needle"].name == "n"
 
     monkeypatch.setattr(
         autotest,

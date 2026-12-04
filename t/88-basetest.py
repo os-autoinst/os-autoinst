@@ -303,7 +303,9 @@ def test_basetest_extra_results_and_sound_image(tmp_path: Path, monkeypatch: pyt
         "error": None,
     }
     monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: {"found": found, "candidates": []})
-    assert t.verify_sound_image("audio.wav", "sound") is found
+    matched = t.verify_sound_image("audio.wav", "sound")
+    assert matched["needle"].name == "sound"
+    assert matched["area"] == found["area"]
     assert t.details[-1]["needle"] == "sound"
 
     monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: {"candidates": [found]})

@@ -63,6 +63,7 @@ __all__ = [
     "tags",
     "tags_search",
     "unregister",
+    "wrap_match",
 ]
 
 cleanuphandler: Callable[[], None] | None = None
@@ -198,6 +199,36 @@ class Needle:
             "unregistered": self.unregistered,
             "name": self.name,
         }
+
+    @classmethod
+    def from_serialized(cls, data: dict[str, object]) -> Needle:
+        """Rebuild a needle from the backend's serialized match payload.
+
+        The backend runs in another process, so its live needle cannot cross the
+        JSON-RPC boundary. The match reply already carries the complete needle, so
+        this snapshot is the authoritative Python object the Perl side proxies to.
+        """
+        instance = object.__new__(cls)
+        instance.file = str(data.get("file") or "")
+        instance.name = str(data.get("name") or Path(instance.file).stem)
+        instance.tags = [str(tag) for tag in (data.get("tags") or [])]
+        raw_props = data.get("properties") or []
+        instance.properties = raw_props if isinstance(raw_props, list) else []
+        raw_areas = data.get("area") or []
+        instance.area = (
+            [dict(area) for area in raw_areas if isinstance(area, dict)] if isinstance(raw_areas, list) else []
+        )
+        instance.png = str(data.get("png") or "")
+        instance.unregistered = data.get("unregistered")  # type: ignore[assignment]
+        return instance
+
+
+def wrap_match(match: dict[str, object]) -> dict[str, object]:
+    """Return a match reply with its serialized needle replaced by a snapshot."""
+    needle_data = match.get("needle")
+    if isinstance(needle_data, dict):
+        return {**match, "needle": Needle.from_serialized(needle_data)}
+    return match
 
 
 def default_needles_dir() -> str:
