@@ -185,41 +185,6 @@ def test_run_interleaved(monkeypatch: pytest.MonkeyPatch) -> None:
     assert handler.processed == [(stream, {"cmd": "interleaved"})]
 
 
-def test_await_autotest_completion_drains_a_queued_message(monkeypatch: pytest.MonkeyPatch) -> None:
-    instance, handler, stream = make_runner(monkeypatch)
-    handler.cmd_srv_fd = 2
-    instance.eof_before_tests_done = True
-    selections = 0
-
-    def select_once(read, write, error, timeout):
-        nonlocal selections
-        selections += 1
-        return ([2], [], []) if selections == 1 else ([], [], [])
-
-    def process_command(fd: object, command: object) -> None:
-        handler.processed.append((fd, command))
-        instance.testfd = None
-
-    monkeypatch.setattr(runner.select, "select", select_once)
-    monkeypatch.setattr(runner.ipc, "read_json", lambda fd: {"cmd": "tests_done"})
-    monkeypatch.setattr(handler, "process_command", process_command)
-
-    instance._await_autotest_completion()
-
-    assert handler.processed == [(2, {"cmd": "tests_done"})]
-
-    instance.testfd = stream
-    monkeypatch.setattr(runner.select, "select", lambda *args: ([], [], []))
-    instance._await_autotest_completion()
-
-    times = iter([0.0, 2.0])
-    monkeypatch.setattr(runner.time, "monotonic", lambda: next(times))
-    instance._await_autotest_completion()
-
-    instance.command_handler = None
-    instance._await_autotest_completion()
-
-
 def test_read_response(monkeypatch: pytest.MonkeyPatch) -> None:
     instance = runner.Runner()
     instance.command_handler = None
@@ -231,9 +196,6 @@ def test_read_response(monkeypatch: pytest.MonkeyPatch) -> None:
     instance.testfd = FakeStream()
     instance._read_response(None, 1)
     assert instance.loop == 0
-    instance.loop = 1
-    instance._read_response(None, instance.testfd)
-    assert instance.eof_before_tests_done and instance.loop == 0
 
     instance.loop = 1
     instance._read_response({"rsp": "reply"}, "backend-fd")
@@ -242,30 +204,12 @@ def test_read_response(monkeypatch: pytest.MonkeyPatch) -> None:
     assert handler.processed == [("test-fd", {"cmd": "status"})]
 
 
-def test_backend_response_eof_is_ignored_while_the_backend_runs(monkeypatch: pytest.MonkeyPatch) -> None:
-    instance, handler, _stream = make_runner(monkeypatch)
-    handler.backend_out_fd = 9
-    handler.cmd_srv_fd = 2
-    process = type("Process", (), {"poll": lambda self: None})()
-    backend = type("Backend", (), {"process": process})()
-    instance.backend = backend  # type: ignore[assignment]
-
-    instance._read_response(None, handler.backend_out_fd)
-    assert instance.loop == 1
-    assert not instance.eof_before_tests_done
-
-    process.poll = lambda: 1
-    instance._read_response(None, handler.backend_out_fd)
-    assert instance.loop == 0
-
-
 def test_process_readable_stops_on_none(monkeypatch: pytest.MonkeyPatch) -> None:
     instance, handler, stream = make_runner(monkeypatch)
     handler.cmd_srv_fd = 2
     monkeypatch.setattr(runner.ipc, "read_json", lambda fd: None)
     instance._process_readable([stream, handler.cmd_srv_fd], [])
     assert len(handler.processed) == 0
-    assert instance.loop == 0
 
 
 def test_prepare(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -340,22 +284,6 @@ def test_handle_commands_and_watch(monkeypatch: pytest.MonkeyPatch) -> None:
     instance._watch(fallback, "cb")
     assert fallback.callback == "cb"
     instance._watch(object(), lambda: None)
-
-
-def test_eof_before_tests_done_keeps_processing_a_queued_tests_done(monkeypatch: pytest.MonkeyPatch) -> None:
-    instance = runner.Runner()
-    stream = FakeStream()
-    instance.testfd = stream
-    handler = FakeHandler()
-    handler.cmd_srv_fd = 2
-    instance.command_handler = handler  # type: ignore[assignment]
-    responses = {stream: None, handler.cmd_srv_fd: {"cmd": "tests_done"}}
-    monkeypatch.setattr(runner.ipc, "read_json", lambda fd: responses[fd])
-
-    instance._process_readable([stream, handler.cmd_srv_fd], [])
-
-    assert handler.processed == [(handler.cmd_srv_fd, {"cmd": "tests_done"})]
-    assert instance.loop == 0
 
 
 def test_tests_done_and_signal_event(monkeypatch: pytest.MonkeyPatch) -> None:

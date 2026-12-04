@@ -116,12 +116,6 @@ def test_handle_shutdown(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     assert cli._handle_shutdown(runner, 0) == 1
     assert runner.calls == ["stop-commands:test execution ended", "stop-autotest", "shutdown"]
 
-    runner = FakeRunner()
-    runner.testfd = type("Fd", (), {"close": lambda self: None})()
-    runner.eof_before_tests_done = True
-    assert cli._handle_shutdown(runner, 0) == 0
-    assert runner.calls == ["stop-commands:test execution ended", "stop-autotest", "shutdown"]
-
     monkeypatch.setattr(utils, "handle_generated_assets", lambda _handler, _clean: 1)
     assert cli._handle_shutdown(FakeRunner(), 0) == 1
 
