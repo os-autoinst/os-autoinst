@@ -1,13 +1,19 @@
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+# ruff: file-ignore[private-member-access]
+
+import contextlib
 import errno
 import os
+import signal
 import socket
+import time
 from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
+from os_autoinst import ipc as ipc_module
 from os_autoinst.ipc import (
     FilenoCapable,
     decode_message,
@@ -81,6 +87,65 @@ myjsonrpc::send_json($sk, {QUIT => 1});
 }
 
 
+WAIT_TIMEOUT_S = 10
+
+
+@contextlib.contextmanager
+def _deadline(seconds: float = WAIT_TIMEOUT_S):
+    def _expire(_signum: int, _frame: object) -> None:
+        msg = f"timed out after {seconds}s"
+        raise TimeoutError(msg)
+
+    previous = signal.signal(signal.SIGALRM, _expire)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def _read_json(*args: object, **kwargs: object) -> object:
+    with _deadline():
+        return read_json(*args, **kwargs)  # type: ignore[arg-type]
+
+
+def _recv_fds(*args: object, **kwargs: object) -> object:
+    with _deadline():
+        return recv_fds(*args, **kwargs)  # type: ignore[arg-type]
+
+
+def _read_fd(fd: int, size: int) -> bytes:
+    with _deadline():
+        return os.read(fd, size)
+
+
+def _wait_child(pid: int) -> int:
+    deadline = time.monotonic() + WAIT_TIMEOUT_S
+    while True:
+        waited, status = os.waitpid(pid, os.WNOHANG)
+        if waited:
+            return status
+        if time.monotonic() >= deadline:
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+            msg = f"oracle process {pid} did not exit after {WAIT_TIMEOUT_S}s"
+            raise TimeoutError(msg)
+        time.sleep(0.05)
+
+
+@pytest.fixture(autouse=True)
+def _reset_ipc_state():
+    def reset() -> None:
+        ipc_module._IpcState.buffers.clear()
+        ipc_module._IpcState.results.clear()
+        set_interleaved_command_handler(None)
+
+    reset()
+    yield
+    reset()
+
+
 def _spawn_perl_oracle(mode: str) -> tuple[socket.socket, int]:
     py_sock, pl_sock = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
     script = PERL_PRELUDE + PERL_SCRIPTS[mode]
@@ -98,7 +163,7 @@ def _spawn_perl_oracle(mode: str) -> tuple[socket.socket, int]:
 
 def _finish(py_sock: socket.socket, pid: int) -> None:
     py_sock.close()
-    _, status = os.waitpid(pid, 0)
+    status = _wait_child(pid)
     assert os.waitstatus_to_exitcode(status) == 0
 
 
@@ -117,7 +182,7 @@ def test_perl_oracle_token_reply() -> None:
     py_sock, proc = _spawn_perl_oracle("token")
     try:
         token = send_json(py_sock, {"cmd": "hello"})
-        reply = read_json(py_sock, token=token)
+        reply = _read_json(py_sock, token=token)
         assert isinstance(reply, dict)
         assert reply.get("reply") == "ack"
         assert reply.get("json_cmd_token") == token
@@ -129,7 +194,7 @@ def test_perl_oracle_unsolicited_message() -> None:
     py_sock, proc = _spawn_perl_oracle("unsolicited")
     try:
         send_json(py_sock, {"req": "send_unsolicited"})
-        unsolicited = read_json(py_sock)
+        unsolicited = _read_json(py_sock)
         assert isinstance(unsolicited, dict)
         assert unsolicited.get("unsolicited") == "event_42"
     finally:
@@ -140,9 +205,9 @@ def test_perl_oracle_multi_read() -> None:
     py_sock, proc = _spawn_perl_oracle("multi")
     try:
         send_json(py_sock, {"req": "send_batch"})
-        batch = read_json(py_sock, multi=True)
+        batch = _read_json(py_sock, multi=True)
         if len(batch) < 2:
-            batch.extend(read_json(py_sock, multi=True))
+            batch.extend(_read_json(py_sock, multi=True))
         assert [item.get("batch") for item in batch if isinstance(item, dict)] == [1, 2]
     finally:
         _finish(py_sock, proc)
@@ -154,7 +219,7 @@ def test_perl_oracle_interleaved_handler() -> None:
         captured: list[list[Any]] = []
         set_interleaved_command_handler(captured)
         send_json(py_sock, {"req": "send_interleaved"})
-        item_a = read_json(py_sock, token="tok_a")
+        item_a = _read_json(py_sock, token="tok_a")
         assert isinstance(item_a, dict)
         assert item_a.get("interleaved") == "second"
         expected = [[{"interleaved": "first", "json_cmd_token": "tok_b"}, py_sock.fileno()]]
@@ -170,7 +235,7 @@ def test_perl_oracle_fd_each_direction() -> None:
         pipe_r, pipe_w = os.pipe()
         send_fds(py_sock, b"py_fd_msg", [pipe_w])
         os.close(pipe_w)
-        assert os.read(pipe_r, 10) == b"py2perl_ok"
+        assert _read_fd(pipe_r, 10) == b"py2perl_ok"
         os.close(pipe_r)
     finally:
         _finish(py_sock, proc)
@@ -178,7 +243,7 @@ def test_perl_oracle_fd_each_direction() -> None:
     py_sock, proc = _spawn_perl_oracle("fd_send")
     try:
         send_json(py_sock, {"req": "send_fd"})
-        msg, received_fds = recv_fds(py_sock, bufsize=64, max_fds=2)
+        msg, received_fds = _recv_fds(py_sock, bufsize=64, max_fds=2)
         assert msg == b"perl2py_fd"
         assert len(received_fds) == 1
         os.write(received_fds[0], b"perl2py_ok")
@@ -191,7 +256,7 @@ def test_perl_oracle_magic_close() -> None:
     py_sock, proc = _spawn_perl_oracle("quit")
     try:
         send_json(py_sock, {"QUIT": 1})
-        assert read_json(py_sock) is None
+        assert _read_json(py_sock) is None
     finally:
         _finish(py_sock, proc)
 
@@ -210,7 +275,7 @@ def test_token_preserved_and_fileno_wrapper() -> None:
         dummy = _FilenoWrapper(s1.fileno())
         assert isinstance(dummy, FilenoCapable)
         assert send_json(dummy, {"json_cmd_token": "custom123", "value": 99}) == "custom123"
-        res = read_json(s2.fileno(), token="custom123")
+        res = _read_json(s2.fileno(), token="custom123")
         assert isinstance(res, dict)
         assert res.get("value") == 99
     finally:
@@ -223,22 +288,22 @@ def test_buffered_results_and_none_entries() -> None:
     try:
         send_json(s1, {"json_cmd_token": "first_msg"})
         send_json(s1, {"json_cmd_token": "second_msg"})
-        second = read_json(s2, token="second_msg")
+        second = _read_json(s2, token="second_msg")
         assert isinstance(second, dict)
         assert second.get("json_cmd_token") == "second_msg"
-        first = read_json(s2)
+        first = _read_json(s2)
         assert isinstance(first, dict)
         assert first.get("json_cmd_token") == "first_msg"
 
         send_json(s1, {"QUIT": 1})
-        assert read_json(s2, token="never_matches") is None
-        assert read_json(s2) is None
+        assert _read_json(s2, token="never_matches") is None
+        assert _read_json(s2) is None
 
         send_json(s1, {"json_cmd_token": "cached"})
         send_json(s1, {"json_cmd_token": "other"})
-        other = read_json(s2, token="other")
+        other = _read_json(s2, token="other")
         assert isinstance(other, dict)
-        cached = read_json(s2, multi=True)
+        cached = _read_json(s2, multi=True)
         assert len(cached) == 1
         cached_item = cached[0]
         assert isinstance(cached_item, dict)
@@ -259,7 +324,7 @@ def test_callable_interleaved_handler() -> None:
         set_interleaved_command_handler(handler)
         send_json(s1, {"json_cmd_token": "skip_me"})
         send_json(s1, {"json_cmd_token": "target_me"})
-        target = read_json(s2, token="target_me")
+        target = _read_json(s2, token="target_me")
         assert isinstance(target, dict)
         assert target.get("json_cmd_token") == "target_me"
         assert handler_calls == [{"json_cmd_token": "skip_me"}]
@@ -282,8 +347,8 @@ def test_partial_buffer_and_eof() -> None:
             finally:
                 os.execvp(PERL, [PERL, "-e", tail_script])  # ruff: ignore[start-process-with-no-shell]
             os._exit(127)
-        split = read_json(s2)
-        _, status = os.waitpid(pid, 0)
+        split = _read_json(s2)
+        status = _wait_child(pid)
         assert os.waitstatus_to_exitcode(status) == 0
         assert isinstance(split, dict)
         assert split.get("split") == "chunk"
@@ -294,8 +359,8 @@ def test_partial_buffer_and_eof() -> None:
     s3, s4 = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
     s3.close()
     try:
-        assert read_json(s4) is None
-        assert read_json(s4, multi=True) == []
+        assert _read_json(s4) is None
+        assert _read_json(s4, multi=True) == []
     finally:
         s4.close()
 
@@ -316,12 +381,12 @@ def test_fd_passing_with_integer_descriptors() -> None:
         pipe_r, pipe_w = os.pipe()
         send_fds(s1.fileno(), b"data", [pipe_r])
         os.close(pipe_r)
-        msg, fds = recv_fds(s2.fileno(), max_fds=4)
+        msg, fds = _recv_fds(s2.fileno(), max_fds=4)
         assert msg == b"data"
         assert len(fds) == 1
         os.write(pipe_w, b"ok")
         os.close(pipe_w)
-        assert os.read(fds[0], 2) == b"ok"
+        assert _read_fd(fds[0], 2) == b"ok"
         os.close(fds[0])
     finally:
         s1.close()
@@ -331,7 +396,7 @@ def test_fd_passing_with_integer_descriptors() -> None:
 def test_recv_fds_ignores_other_ancillary_data() -> None:
     fake_sock = MagicMock()
     fake_sock.recvmsg.return_value = (b"non_fd", [(socket.SOL_SOCKET, 9999, b"\x00" * 4)], 0, None)
-    msg, fds = recv_fds(cast("socket.socket", fake_sock), max_fds=2)
+    msg, fds = _recv_fds(cast("socket.socket", fake_sock), max_fds=2)
     assert msg == b"non_fd"
     assert fds == []
 
@@ -372,7 +437,7 @@ def test_read_oserror_returns_none(monkeypatch: pytest.MonkeyPatch) -> None:
             raise OSError("simulated read error")
 
         monkeypatch.setattr(os, "read", mock_read_err)
-        assert read_json(s2) is None
+        assert _read_json(s2) is None
     finally:
         s1.close()
         s2.close()
