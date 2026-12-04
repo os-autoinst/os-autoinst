@@ -5,14 +5,24 @@ use Mojo::Base -strict, -signatures;
 
 use Cwd 'abs_path';
 
+use autotest;
+use bmwqemu ();
+use lockapi 'barrier_create';
+use mmapi;
+use needle;
 use testapi;
 use testdistribution;
+use OpenQA::Test::RunArgs;
 use backend::console_proxy;
 use backend::qemu;
 use backend::svirt qw(SERIAL_TERMINAL_DEFAULT_DEVICE SERIAL_TERMINAL_DEFAULT_PORT
   SERIAL_USER_TERMINAL_DEFAULT_DEVICE SERIAL_USER_TERMINAL_DEFAULT_PORT);
 
 die 'backend::svirt constants are not forwarded' unless SERIAL_TERMINAL_DEFAULT_PORT == 1;
+
+my $run_args = OpenQA::Test::RunArgs->new();
+$run_args->{phase} = 'local';
+die 'OpenQA::Test::RunArgs lost the test context' unless $run_args->{phase} eq 'local';
 
 set_var(ENABLE_MODERN_PERL_FEATURES => 1);
 

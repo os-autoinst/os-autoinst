@@ -18,6 +18,7 @@ set(PERL_FILES
     OpenQA/Benchmark/Stopwatch.pm
     OpenQA/Isotovideo/Interface.pm
     OpenQA/Qemu/HWProfiles.pm
+    OpenQA/Test/RunArgs.pm
 )
 set(MISC_FILES
     consoles/icewm.cfg

@@ -30,6 +30,10 @@ DISTRI_IMPORTS = {
 MAIN_PM = textwrap.dedent(
     """
     use testapi;
+    use OpenQA::Test::RunArgs;
+    my $run_args = OpenQA::Test::RunArgs->new();
+    $run_args->{phase} = 'pre';
+    die 'run args lost their context' unless $run_args->{phase} eq 'pre';
     use backend::console_proxy;
     use backend::qemu;
     use backend::svirt qw(SERIAL_TERMINAL_DEFAULT_DEVICE SERIAL_TERMINAL_DEFAULT_PORT
