@@ -7,11 +7,12 @@ import types
 import paramiko
 import pytest
 import svirt_ssh_fakes
+from svirt_ssh_fakes import FakeParamikoChannel, FakeSSHClient, make_vars
+
 from os_autoinst.backend import svirt_vm
 from os_autoinst.backend.errors import BackendError
 from os_autoinst.backend.svirt import SshChannel, SshSession, SvirtBackend
 from os_autoinst.console.ssh_virtsh import SshVirtsh
-from svirt_ssh_fakes import FakeParamikoChannel, FakeSSHClient, make_vars
 
 
 @pytest.fixture(autouse=True)

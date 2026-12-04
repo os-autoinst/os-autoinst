@@ -32,40 +32,6 @@ set(MISC_FILES
     dmidata/dump
     OpenQA/Qemu/hw_profiles.yaml
 )
-set(PYTHON_FILES
-    python/os_autoinst/__init__.py
-    python/os_autoinst/backend/__init__.py
-    python/os_autoinst/backend/abstract.py
-    python/os_autoinst/backend/base.py
-    python/os_autoinst/backend/capture.py
-    python/os_autoinst/backend/consoles.py
-    python/os_autoinst/backend/errors.py
-    python/os_autoinst/backend/screenshot.py
-    python/os_autoinst/backend/serial.py
-    python/os_autoinst/backend/virt.py
-    python/os_autoinst/console/__init__.py
-    python/os_autoinst/console/base.py
-    python/os_autoinst/console/registry.py
-    python/os_autoinst/impl_switch.py
-    python/os_autoinst/ipc.py
-    python/os_autoinst/log.py
-    python/os_autoinst/osutils.py
-    python/os_autoinst/qemu/__init__.py
-    python/os_autoinst/qemu/blockdev.py
-    python/os_autoinst/qemu/builder.py
-    python/os_autoinst/qemu/controller.py
-    python/os_autoinst/qemu/drive.py
-    python/os_autoinst/qemu/mutparams.py
-    python/os_autoinst/qemu/network.py
-    python/os_autoinst/qemu/pflash.py
-    python/os_autoinst/qemu/proc.py
-    python/os_autoinst/qemu/qmp.py
-    python/os_autoinst/qemu/snapshot.py
-    python/os_autoinst/qemu/state.py
-    python/os_autoinst/qemu/storage.py
-    python/os_autoinst/state.py
-    python/os_autoinst/vars.py
-)
 set(PYTHON_BINDINGS
     lockapi
     mmapi
@@ -113,16 +79,14 @@ file(WRITE "${DEBUGVIEWER_LAUNCHER}" "#!/usr/bin/env python3
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / 'python'))
-sys.path.insert(0, '${CMAKE_CURRENT_SOURCE_DIR}/python')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, '${CMAKE_CURRENT_SOURCE_DIR}')
 
 from os_autoinst.debugviewer import main
 
 sys.exit(main())
 ")
 install(PROGRAMS "${DEBUGVIEWER_LAUNCHER}" DESTINATION "${OS_AUTOINST_DATA_DIR}")
-install(FILES python/os_autoinst/__init__.py python/os_autoinst/debugviewer.py
-    DESTINATION "${OS_AUTOINST_DATA_DIR}/python/os_autoinst")
 
 # allow symlinking created executables into source directory
 # note: This target is supposed to be used for making a development environment. The symlinks will
@@ -226,10 +190,8 @@ foreach (FILE ${PERL_FILES} ${MISC_FILES})
     get_filename_component(SUB_DIR ${FILE} DIRECTORY)
     install(FILES "${FILE}" DESTINATION "${OS_AUTOINST_DATA_DIR}/${SUB_DIR}")
 endforeach ()
-foreach (FILE ${PYTHON_FILES})
-    get_filename_component(SUB_DIR ${FILE} DIRECTORY)
-    install(FILES "${FILE}" DESTINATION "${OS_AUTOINST_DATA_DIR}/${SUB_DIR}")
-endforeach ()
+install(DIRECTORY os_autoinst DESTINATION "${OS_AUTOINST_DATA_DIR}"
+    FILES_MATCHING PATTERN "*.py")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/install-target/cv.pm" DESTINATION "${OS_AUTOINST_DATA_DIR}")
 install(FILES "schema/Wheels-01.yaml" DESTINATION "${OS_AUTOINST_DATA_DIR}/schema")
 

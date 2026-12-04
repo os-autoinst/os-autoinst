@@ -4,12 +4,13 @@
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 
 import pytest
+from qemu_helpers import drive_convert
+
 from os_autoinst.qemu.blockdev import BlockDev, BlockDevConf
 from os_autoinst.qemu.controller import ControllerConf, DriveController
 from os_autoinst.qemu.drive import DriveDevice, DrivePath
 from os_autoinst.qemu.pflash import PFlashDevice
 from os_autoinst.qemu.snapshot import Snapshot, SnapshotConf
-from qemu_helpers import drive_convert
 
 
 def test_drive_device():

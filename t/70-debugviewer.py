@@ -12,8 +12,9 @@ import tkinter as tk
 from pathlib import Path
 
 import pytest
-from os_autoinst import debugviewer
 from PIL import Image
+
+from os_autoinst import debugviewer
 
 
 def _start_xvfb() -> None:

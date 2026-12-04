@@ -8,6 +8,7 @@ import base64
 import types
 
 import pytest
+
 from os_autoinst import autotest
 from os_autoinst.backend.base import Backend
 from os_autoinst.backend.consoles import ConsoleBackend

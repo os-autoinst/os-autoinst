@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from backend_helpers import make_backend, match_needle
+
 from os_autoinst import autotest, needle, testapi_mouse, testapi_screen
 from os_autoinst.console.vnc_base import VncBase
 

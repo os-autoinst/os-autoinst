@@ -146,7 +146,7 @@ class LocalXvnc(VncBase):
         log.diag(f"Connected to Xvnc - PID {pid}")
         self.DISPLAY = display
         time.sleep(1)
-        config = Path(__file__).resolve().parents[3] / "consoles" / "icewm.cfg"
+        config = Path(__file__).resolve().parents[2] / "consoles" / "icewm.cfg"
         environment = {**os.environ, "DISPLAY": display}
         process = subprocess.Popen(["icewm", "--replace", "-c", str(config)], env=environment)  # ruff: ignore[subprocess-without-shell-equals-true, start-process-with-partial-path]
         log.diag(f"icewm PID is {process.pid}")

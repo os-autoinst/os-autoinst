@@ -8,6 +8,7 @@ import time
 
 import pytest
 from backend_helpers import make_backend
+
 from os_autoinst.backend import base as backend_base
 from os_autoinst.backend import capture as capture_module
 from os_autoinst.backend.base import Backend

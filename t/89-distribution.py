@@ -5,6 +5,7 @@
 from typing import Any
 
 import pytest
+
 from os_autoinst import autotest, distribution, testapi, vars
 
 

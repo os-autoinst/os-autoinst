@@ -4,6 +4,8 @@
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
 import svirt_ssh_fakes
+from svirt_ssh_fakes import make_vars
+
 from os_autoinst.backend.errors import BackendError
 from os_autoinst.backend.svirt import (
     SERIAL_CONSOLE_DEFAULT_DEVICE,
@@ -16,7 +18,6 @@ from os_autoinst.backend.svirt import (
 )
 from os_autoinst.backend.virt import DEFAULT_QEMUCPUS, DEFAULT_QEMURAM
 from os_autoinst.console.registry import ConsoleRegistry
-from svirt_ssh_fakes import make_vars
 
 
 @pytest.fixture(autouse=True)

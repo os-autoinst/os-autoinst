@@ -5,6 +5,7 @@
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import perl_host
 
 
@@ -12,7 +13,7 @@ def test_experimental_warning_is_logged_not_fatal(
     monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("PERL5OPT", "-Mwarnings=FATAL,experimental")
-    casedir = Path(perl_host.__file__).resolve().parents[2] / "t/data/tests"
+    casedir = Path(perl_host.__file__).resolve().parents[1] / "t/data/tests"
     host = perl_host.PerlHost(casedir=casedir)
     host.start()
     try:
@@ -23,7 +24,7 @@ def test_experimental_warning_is_logged_not_fatal(
 
 
 def test_compile_error_names_the_module_and_line(tmp_path: Path) -> None:
-    fixtures = Path(perl_host.__file__).resolve().parents[2] / "t/data/tests/tests"
+    fixtures = Path(perl_host.__file__).resolve().parents[1] / "t/data/tests/tests"
     tests = tmp_path / "tests"
     tests.mkdir()
     (tests / "syntax_error_module.pm").write_text(

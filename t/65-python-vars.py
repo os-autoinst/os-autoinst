@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 import pytest
+
 from os_autoinst.vars import (
     Vars,
     clear_vars,

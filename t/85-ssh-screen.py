@@ -3,6 +3,7 @@
 
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
+
 from os_autoinst.backend.errors import BackendError
 from os_autoinst.console.ssh_screen import (
     LIBSSH2_ERROR_EAGAIN,

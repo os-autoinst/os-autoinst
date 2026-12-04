@@ -9,6 +9,7 @@ import time
 
 import pytest
 import video_stream_harness as harness
+
 from os_autoinst import vars as runtime_vars
 from os_autoinst.backend.errors import BackendError
 from os_autoinst.console.registry import ConsoleRegistry

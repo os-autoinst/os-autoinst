@@ -8,15 +8,6 @@ import re
 from collections import deque
 
 import pytest
-from os_autoinst.console import local_xvnc, s3270
-from os_autoinst.console.registry import ConsoleRegistry
-from os_autoinst.console.s3270 import (
-    EMULATOR_ARGS,
-    LOGIN_PROMPT,
-    LOGIN_READY,
-    S3270,
-    STATUS_NAMES,
-)
 from s3270_helpers import (
     Clock,
     ConsoleRecorder,
@@ -26,6 +17,16 @@ from s3270_helpers import (
     install_expect,
     make_console,
     make_login_console,
+)
+
+from os_autoinst.console import local_xvnc, s3270
+from os_autoinst.console.registry import ConsoleRegistry
+from os_autoinst.console.s3270 import (
+    EMULATOR_ARGS,
+    LOGIN_PROMPT,
+    LOGIN_READY,
+    S3270,
+    STATUS_NAMES,
 )
 
 

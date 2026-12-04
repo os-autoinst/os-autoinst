@@ -6,10 +6,11 @@ import types
 from pathlib import Path
 
 import pytest
+from vmware_helpers import ConsoleStub, RecordingUserAgent
+
 from os_autoinst import vars as runtime_vars
 from os_autoinst.console import vmware_console as vmware_module
 from os_autoinst.console.vmware_console import VMWare, deduce_url_from_vars, setup_for_vnc_console
-from vmware_helpers import ConsoleStub, RecordingUserAgent
 
 
 @pytest.fixture(autouse=True)
@@ -134,7 +135,7 @@ def test_start_dewebsockify_process_parent_and_child(monkeypatch):
     runtime_vars.clear_vars()
     assert helper._start_dewebsockify_process(42, "ws://foo", "session") is None
     assert arguments[0][1] == [
-        str(Path(vmware_module.__file__).resolve().parents[3] / "script" / "dewebsockify"),
+        str(Path(vmware_module.__file__).resolve().parents[2] / "script" / "dewebsockify"),
         "--listenport",
         "42",
         "--websocketurl",

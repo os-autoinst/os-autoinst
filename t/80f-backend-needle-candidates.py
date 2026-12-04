@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from backend_helpers import make_backend
+
 from os_autoinst import core, needle
 from os_autoinst.basetest import serialize_match
 

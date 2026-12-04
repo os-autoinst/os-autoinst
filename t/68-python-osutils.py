@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
+
 from os_autoinst.osutils import (
     attempt,
     dd_gen_params,

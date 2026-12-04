@@ -10,6 +10,8 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import]
 from pathlib import Path
 
 import pytest
+from qemu_backend_helpers import DummyConsole, FakeQmp, option_values
+
 from os_autoinst.backend import qemu as qemu_module
 from os_autoinst.backend import qemu_cmdline, qemu_setup
 from os_autoinst.backend.base import Backend
@@ -18,7 +20,6 @@ from os_autoinst.backend.qemu import (
 )
 from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.qemu.builder import QemuBuilder
-from qemu_backend_helpers import DummyConsole, FakeQmp, option_values
 
 
 @pytest.fixture(autouse=True)
@@ -352,7 +353,7 @@ def test_start_qemu_comprehensive_builder_wiring(tmp_path, monkeypatch):
     monkeypatch.setattr(qemu_module.osutils, "run", lambda *args: (0, ""))
     monkeypatch.setattr(qemu_cmdline.os, "access", lambda path, mode: True)
     monkeypatch.setattr(backend, "_dbus_call", lambda fn, *args: (0, "ovs info"))
-    monkeypatch.setattr(qemu_module.Path, "parents", [None, None, None, tmp_path])
+    monkeypatch.setattr(qemu_module.Path, "parents", [None, None, tmp_path])
     monkeypatch.setattr(
         qemu_module,
         "check_laptop",

@@ -6,6 +6,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import autotest, basetest, perl_forwarders, perl_host, vars
 
 ISOSIZE_PM = textwrap.dedent(

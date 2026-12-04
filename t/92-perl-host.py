@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+
 from os_autoinst import autotest, perl_forwarders, perl_host, state, testapi
 from os_autoinst.isotovideo import utils
 
@@ -91,7 +92,7 @@ def test_start_keeps_the_harness_helper_modules_loadable(monkeypatch: pytest.Mon
     monkeypatch.setattr(host, "_include_paths", lambda _forwarders: [])
     host.start()
     host.process = None
-    assert str(Path(perl_host.__file__).resolve().parents[2] / "t/lib") in recorded[0]
+    assert str(Path(perl_host.__file__).resolve().parents[1] / "t/lib") in recorded[0]
 
 
 def test_autotest_forwarder_routes_loadtest() -> None:
@@ -102,7 +103,7 @@ def test_autotest_forwarder_routes_loadtest() -> None:
 
 def test_include_paths_contains_the_checkout_root(tmp_path: Path) -> None:
     paths = perl_host.PerlHost()._include_paths(str(tmp_path))
-    assert str(Path(perl_host.__file__).resolve().parents[2]) in paths
+    assert str(Path(perl_host.__file__).resolve().parents[1]) in paths
 
 
 def test_request_reports_a_dead_host() -> None:

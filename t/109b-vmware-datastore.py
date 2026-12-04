@@ -7,6 +7,8 @@ import lzma
 from pathlib import Path
 
 import pytest
+from vmware_helpers import LocalSvirt, SequencedSvirt, StaticSvirt, make_datastore
+
 from os_autoinst import vars as runtime_vars
 from os_autoinst.console import vmware as vmware_module
 from os_autoinst.console import vmware_datastore as datastore_module
@@ -31,7 +33,6 @@ from os_autoinst.console.vmware_scripts import (
 )
 from os_autoinst.console.vnc import VNC
 from os_autoinst.console.vnc_errors import VNCSetupError
-from vmware_helpers import LocalSvirt, SequencedSvirt, StaticSvirt, make_datastore
 
 
 @pytest.fixture(autouse=True)

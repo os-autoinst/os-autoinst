@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import vars as vars_module
 from os_autoinst.backend.base import Backend
 from os_autoinst.backend.pvm_hmc import PvmHmcBackend

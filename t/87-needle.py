@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import core, needle, needle_git, needle_image, vars
 
 

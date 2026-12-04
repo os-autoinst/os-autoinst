@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 from backend_helpers import FakeConsole
+
 from os_autoinst.backend import generalhw as generalhw_module
 from os_autoinst.backend.base import Backend
 from os_autoinst.backend.errors import BackendError, BackendNotImplementedError

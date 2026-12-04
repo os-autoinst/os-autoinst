@@ -5,12 +5,13 @@
 import pytest
 import svirt_ssh_fakes
 from backend_helpers import FakeConsole
+from svirt_ssh_fakes import FakeParamikoChannel
+
 from os_autoinst.backend.errors import BackendError
 from os_autoinst.backend.pvm_hmc import CONSOLE_CLASS, CONSOLE_NAME, PvmHmcBackend
 from os_autoinst.backend.svirt_ssh import SshSession
 from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.console.ssh_xterm_vt import SshXtermVt
-from svirt_ssh_fakes import FakeParamikoChannel
 
 
 @pytest.fixture(autouse=True)

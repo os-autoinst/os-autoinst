@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
-REPOSITORY = Path(__file__).resolve().parents[2]
+REPOSITORY = Path(__file__).resolve().parents[1]
 DEFAULT_LIBRARY = REPOSITORY / "rust/target/release/libos_autoinst_core.so"
 COORDINATES = 2
 

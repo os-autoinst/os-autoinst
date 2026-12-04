@@ -8,6 +8,7 @@
 from pathlib import Path
 
 import pytest
+
 from os_autoinst.isotovideo import utils
 
 

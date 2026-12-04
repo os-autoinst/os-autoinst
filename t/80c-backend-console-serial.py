@@ -5,6 +5,7 @@
 import time
 
 from backend_helpers import FakeConsole, FakeImage, FakeScreen, _FailingConsole, _TestBackend, make_backend
+
 from os_autoinst.console.registry import ConsoleRegistry
 
 

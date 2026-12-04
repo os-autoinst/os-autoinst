@@ -8,6 +8,7 @@ import urllib.request
 from typing import Any
 
 import pytest
+
 from os_autoinst import mmapi, vars
 
 

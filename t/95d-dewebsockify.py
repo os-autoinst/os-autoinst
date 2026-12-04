@@ -12,6 +12,7 @@ import socket
 import struct
 
 import pytest
+
 from os_autoinst.isotovideo import dewebsockify
 
 

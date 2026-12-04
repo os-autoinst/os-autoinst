@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 _root = Path(__file__).resolve().parent
-for _candidate in (_root / "python", _root.parent / "python", _root.parent / "lib/os-autoinst/python"):
+for _candidate in (_root, _root.parent, _root.parent / "lib/os-autoinst"):
     if _candidate.is_dir() and str(_candidate) not in sys.path:
         sys.path.insert(0, str(_candidate))
 

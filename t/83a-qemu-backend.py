@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+
 from os_autoinst.backend import qemu, qemu_params
 from os_autoinst.backend import qemu as qemu_module
 from os_autoinst.qemu.builder import QemuBuilder

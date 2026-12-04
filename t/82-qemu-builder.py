@@ -3,6 +3,7 @@
 
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
+
 from os_autoinst.backend.base import Backend
 from os_autoinst.backend.qemu import QemuBackend
 from os_autoinst.qemu import network

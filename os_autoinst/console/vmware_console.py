@@ -127,7 +127,7 @@ class VMWare:
     ) -> int | None:
         """Fork dewebsockify and return its pid in the parent."""
         args = [
-            f"{Path(__file__).resolve().parents[3]}/script/dewebsockify",
+            f"{Path(__file__).resolve().parents[2]}/script/dewebsockify",
             "--listenport",
             str(listen_port),
             "--websocketurl",

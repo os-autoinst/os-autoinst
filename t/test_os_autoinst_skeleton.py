@@ -4,8 +4,9 @@
 import json
 from pathlib import Path
 
-import os_autoinst
 import pytest
+
+import os_autoinst
 from os_autoinst import log
 from os_autoinst.ipc import decode_message, encode_message
 from os_autoinst.osutils import find_bin, quote

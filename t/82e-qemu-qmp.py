@@ -9,9 +9,10 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import threading
 
 import pytest
+from qemu_helpers import FakeQmpServer
+
 from os_autoinst.qemu.proc import Proc
 from os_autoinst.qemu.qmp import ERR_NO_SOCKET, ERR_QEMU_GONE, QmpClient, QmpError
-from qemu_helpers import FakeQmpServer
 
 
 def test_qmp_client(tmp_path):

@@ -4,8 +4,9 @@
 # ruff: file-ignore[private-member-access, unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-init, unused-lambda-argument]
 from __future__ import annotations
 
-import os_autoinst.backend as backend_package
 import pytest
+
+import os_autoinst.backend as backend_package
 from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.console.vnc import VNC
 from os_autoinst.console.vnc_base import VncBase

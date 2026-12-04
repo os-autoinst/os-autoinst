@@ -27,6 +27,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import state, vars
 from os_autoinst.isotovideo import command_handler, utils
 

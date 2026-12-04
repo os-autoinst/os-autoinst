@@ -66,10 +66,10 @@ note() {
 style_gates() {
     run tidy tools/tidyall --git || return 1
     run perl-style make test-perl-testsuite TESTS="xt/01-style.t xt/02-perlcritic.t" || return 1
-    [[ -d python ]] && { run python-style tools/check-python-style || return 1; }
-    [[ -d python ]] && { run python-maintainability tools/check-python-maintainability || return 1; }
-    [[ -d python ]] && { run python-code-health tools/check-python-code-health || return 1; }
-    [[ -d python ]] && { run python-conventions tools/check-python-conventions || return 1; }
+    [[ -d os_autoinst ]] && { run python-style tools/check-python-style || return 1; }
+    [[ -d os_autoinst ]] && { run python-maintainability tools/check-python-maintainability || return 1; }
+    [[ -d os_autoinst ]] && { run python-code-health tools/check-python-code-health || return 1; }
+    [[ -d os_autoinst ]] && { run python-conventions tools/check-python-conventions || return 1; }
     return 0
 }
 
@@ -80,11 +80,11 @@ perl_tests() { run perl-tests make test-perl-testsuite TESTS="$*"; }
 pytest_gates() { run pytest python3 -m pytest -q "$@"; }
 
 python_coverage() {
-    if [[ ! -d python/os_autoinst ]]; then
-        note python-coverage "python/os_autoinst absent yet"
+    if [[ ! -d os_autoinst ]]; then
+        note python-coverage "os_autoinst absent yet"
         return 0
     fi
-    run py-coverage env PYTHONPATH=python python3 -m coverage run --branch --source=python/os_autoinst \
+    run py-coverage env PYTHONPATH=. python3 -m coverage run --branch --source=os_autoinst \
         -m pytest -q "${@:-t}" || return 1
     run py-coverage-report python3 -m coverage report --fail-under="$coverage_min"
 }
@@ -95,14 +95,14 @@ python_coverage() {
 python_coverage_for() {
     local paths=$1
     shift
-    if [[ ! -d python/os_autoinst ]]; then
-        note python-coverage "python/os_autoinst absent yet"
+    if [[ ! -d os_autoinst ]]; then
+        note python-coverage "os_autoinst absent yet"
         return 0
     fi
     local path_list json
     IFS=, read -r -a path_list <<< "$paths"
     json=${log_file%.log}-python-coverage.json
-    run py-coverage env PYTHONPATH=python python3 -m coverage run --branch --source=python/os_autoinst \
+    run py-coverage env PYTHONPATH=. python3 -m coverage run --branch --source=os_autoinst \
         -m pytest -q "$@" || return 1
     run py-coverage-report python3 -m coverage report --fail-under="$coverage_min" --include="$paths" || return 1
     run py-coverage-json python3 -m coverage json --include="$paths" -o "$json" || return 1
@@ -213,7 +213,7 @@ package_gates() {
             style_gates || return 1
             compile_gate || return 1
             perl_tests "t/12-bmwqemu.t t/15-logging.t t/16-send_with_fd.t" || return 1
-            python_coverage_for "python/os_autoinst/__init__.py,python/os_autoinst/ipc.py,python/os_autoinst/log.py,python/os_autoinst/osutils.py,python/os_autoinst/state.py,python/os_autoinst/vars.py" \
+            python_coverage_for "os_autoinst/__init__.py,os_autoinst/ipc.py,os_autoinst/log.py,os_autoinst/osutils.py,os_autoinst/state.py,os_autoinst/vars.py" \
                 t/64-python-ipc-parity.py t/65-python-vars.py t/66-python-log.py \
                 t/67-python-state.py t/68-python-osutils.py t/test_os_autoinst_skeleton.py
             ;;
@@ -221,7 +221,7 @@ package_gates() {
             style_gates || return 1
             compile_gate || return 1
             perl_tests "t/47-snd2png.t t/71-videoencoder-ab.t t/72-snd2png-ab.t" || return 1
-            python_coverage_for "python/os_autoinst/debugviewer.py" t/70-debugviewer.py
+            python_coverage_for "os_autoinst/debugviewer.py" t/70-debugviewer.py
             rust_gates
             ;;
         s2a)
@@ -235,7 +235,7 @@ package_gates() {
             compile_gate || return 1
             perl_tests "t/02-test_ocr.t t/11-image-ppm.t t/35-imgsearch.t t/73-tinycv-differential.t" || return 1
             run rust-release cargo build --release --offline --manifest-path rust/Cargo.toml -p os-autoinst-core || return 1
-            python_coverage_for "python/os_autoinst/core.py" t/84-python-core.py || return 1
+            python_coverage_for "os_autoinst/core.py" t/84-python-core.py || return 1
             rust_gates
             ;;
         s2c)
@@ -243,7 +243,7 @@ package_gates() {
             compile_gate || return 1
             perl_tests "t/02-test_ocr.t t/11-image-ppm.t t/35-imgsearch.t t/73-tinycv-differential.t" || return 1
             run rust-release cargo build --release --offline --manifest-path rust/Cargo.toml -p os-autoinst-core || return 1
-            python_coverage_for "python/os_autoinst/core.py" t/84-python-core.py || return 1
+            python_coverage_for "os_autoinst/core.py" t/84-python-core.py || return 1
             rust_gates
             ;;
         s2d)
@@ -251,14 +251,14 @@ package_gates() {
             compile_gate || return 1
             perl_tests "t/02-test_ocr.t t/11-image-ppm.t t/16-send_with_fd.t t/28-signalblocker.t t/35-imgsearch.t t/49-tinycv-binding.t t/73-tinycv-differential.t" || return 1
             run rust-release cargo build --release --offline --manifest-path rust/Cargo.toml -p os-autoinst-core || return 1
-            python_coverage_for "python/os_autoinst/core.py" t/84-python-core.py || return 1
+            python_coverage_for "os_autoinst/core.py" t/84-python-core.py || return 1
             rust_gates || return 1
             full_stack
             ;;
         s3)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/commands.py,python/os_autoinst/commands_app.py,python/os_autoinst/commands_http.py,python/os_autoinst/commands_protocol.py" \
+            python_coverage_for "os_autoinst/commands.py,os_autoinst/commands_app.py,os_autoinst/commands_http.py,os_autoinst/commands_protocol.py" \
                 t/64-python-ipc-parity.py t/65-python-vars.py t/66-python-log.py \
                 t/67-python-state.py t/68-python-osutils.py t/test_os_autoinst_skeleton.py \
                 t/74-commands-http.py t/75-commands-ws.py t/76-commands-daemon.py
@@ -266,7 +266,7 @@ package_gates() {
         s4f)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/backend/__init__.py,python/os_autoinst/backend/abstract.py,python/os_autoinst/backend/base.py,python/os_autoinst/backend/capture.py,python/os_autoinst/backend/consoles.py,python/os_autoinst/backend/errors.py,python/os_autoinst/backend/screenshot.py,python/os_autoinst/backend/serial.py,python/os_autoinst/console/__init__.py,python/os_autoinst/console/base.py,python/os_autoinst/console/registry.py,python/os_autoinst/qemu/__init__.py,python/os_autoinst/qemu/blockdev.py,python/os_autoinst/qemu/builder.py,python/os_autoinst/qemu/controller.py,python/os_autoinst/qemu/drive.py,python/os_autoinst/qemu/mutparams.py,python/os_autoinst/qemu/network.py,python/os_autoinst/qemu/pflash.py,python/os_autoinst/qemu/proc.py,python/os_autoinst/qemu/qmp.py,python/os_autoinst/qemu/snapshot.py,python/os_autoinst/qemu/state.py,python/os_autoinst/qemu/storage.py" \
+            python_coverage_for "os_autoinst/backend/__init__.py,os_autoinst/backend/abstract.py,os_autoinst/backend/base.py,os_autoinst/backend/capture.py,os_autoinst/backend/consoles.py,os_autoinst/backend/errors.py,os_autoinst/backend/screenshot.py,os_autoinst/backend/serial.py,os_autoinst/console/__init__.py,os_autoinst/console/base.py,os_autoinst/console/registry.py,os_autoinst/qemu/__init__.py,os_autoinst/qemu/blockdev.py,os_autoinst/qemu/builder.py,os_autoinst/qemu/controller.py,os_autoinst/qemu/drive.py,os_autoinst/qemu/mutparams.py,os_autoinst/qemu/network.py,os_autoinst/qemu/pflash.py,os_autoinst/qemu/proc.py,os_autoinst/qemu/qmp.py,os_autoinst/qemu/snapshot.py,os_autoinst/qemu/state.py,os_autoinst/qemu/storage.py" \
                 t/64-python-ipc-parity.py t/65-python-vars.py t/66-python-log.py \
                 t/67-python-state.py t/68-python-osutils.py t/test_os_autoinst_skeleton.py \
                 t/80-backend-framework.py t/80a-backend-screenshot.py t/80b-backend-capture.py \
@@ -277,7 +277,7 @@ package_gates() {
             ;;
         s4-qemu)
             package_gates s4f || return 1
-            python_coverage_for "python/os_autoinst/backend/qemu.py,python/os_autoinst/backend/qemu_cmdline.py,python/os_autoinst/backend/qemu_migration.py,python/os_autoinst/backend/qemu_params.py,python/os_autoinst/backend/qemu_process.py,python/os_autoinst/backend/qemu_qmp.py,python/os_autoinst/backend/qemu_setup.py,python/os_autoinst/backend/qemu_snapshot.py,python/os_autoinst/qemu/builder.py,python/os_autoinst/console/serial_screen.py" \
+            python_coverage_for "os_autoinst/backend/qemu.py,os_autoinst/backend/qemu_cmdline.py,os_autoinst/backend/qemu_migration.py,os_autoinst/backend/qemu_params.py,os_autoinst/backend/qemu_process.py,os_autoinst/backend/qemu_qmp.py,os_autoinst/backend/qemu_setup.py,os_autoinst/backend/qemu_snapshot.py,os_autoinst/qemu/builder.py,os_autoinst/console/serial_screen.py" \
                 t/82-qemu-builder.py t/83a-qemu-backend.py t/83b-qemu-backend-start.py \
                 t/83b2-qemu-backend-devices.py t/83b3-qemu-backend-lifecycle.py \
                 t/83c-qemu-backend-qmp.py t/83d-qemu-backend-snapshots.py \
@@ -287,7 +287,7 @@ package_gates() {
         s4-svirt)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/backend/svirt.py,python/os_autoinst/backend/svirt_ssh.py,python/os_autoinst/backend/svirt_commands.py,python/os_autoinst/backend/svirt_vm.py,python/os_autoinst/console/ssh_screen.py,python/os_autoinst/console/serial_terminal.py,python/os_autoinst/console/ssh_virtsh.py,python/os_autoinst/console/virsh_commands.py,python/os_autoinst/console/virsh_domain_xml.py,python/os_autoinst/console/virsh_errors.py,python/os_autoinst/console/virsh_lifecycle.py,python/os_autoinst/console/console_proxy.py,python/os_autoinst/console/registry.py" \
+            python_coverage_for "os_autoinst/backend/svirt.py,os_autoinst/backend/svirt_ssh.py,os_autoinst/backend/svirt_commands.py,os_autoinst/backend/svirt_vm.py,os_autoinst/console/ssh_screen.py,os_autoinst/console/serial_terminal.py,os_autoinst/console/ssh_virtsh.py,os_autoinst/console/virsh_commands.py,os_autoinst/console/virsh_domain_xml.py,os_autoinst/console/virsh_errors.py,os_autoinst/console/virsh_lifecycle.py,os_autoinst/console/console_proxy.py,os_autoinst/console/registry.py" \
                 t/81-console-registry.py t/85-ssh-screen.py t/85a-console-proxy.py \
                 t/86-ssh-virtsh.py t/86a-ssh-virtsh-xml.py t/86b-ssh-virtsh-lifecycle.py \
                 t/87-backend-svirt.py t/87a-svirt-ssh.py t/87b-svirt-commands.py t/87c-svirt-vm.py
@@ -295,44 +295,44 @@ package_gates() {
         s4-generalhw)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/backend/generalhw.py" t/96-generalhw.py
+            python_coverage_for "os_autoinst/backend/generalhw.py" t/96-generalhw.py
             ;;
         s4-ipmi)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/backend/ipmi.py,python/os_autoinst/console/ipmi_sol.py" \
+            python_coverage_for "os_autoinst/backend/ipmi.py,os_autoinst/console/ipmi_sol.py" \
                 t/97-ipmi.py t/97a-ipmi-console.py
             ;;
         s4-s390x)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/backend/s390x.py" t/98-s390x.py
+            python_coverage_for "os_autoinst/backend/s390x.py" t/98-s390x.py
             ;;
         s4-spvm)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/backend/spvm.py" t/99-spvm.py
+            python_coverage_for "os_autoinst/backend/spvm.py" t/99-spvm.py
             ;;
         s4-pvm-hmc)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/backend/pvm_hmc.py" t/100-pvm-hmc.py
+            python_coverage_for "os_autoinst/backend/pvm_hmc.py" t/100-pvm-hmc.py
             ;;
         s4-vagrant)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/backend/vagrant.py" t/101-vagrant.py
+            python_coverage_for "os_autoinst/backend/vagrant.py" t/101-vagrant.py
             ;;
         s4-null)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/backend/null.py" t/102-null.py
+            python_coverage_for "os_autoinst/backend/null.py" t/102-null.py
             ;;
         s4-virt) style_gates && compile_gate && note virt-tests "no existing test for backend/virt.pm" ;;
         s4-virt-defaults)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/backend/qemu.py,python/os_autoinst/backend/pvm_hmc.py,python/os_autoinst/backend/spvm.py,python/os_autoinst/backend/svirt.py,python/os_autoinst/backend/vagrant.py,python/os_autoinst/backend/virt.py" \
+            python_coverage_for "os_autoinst/backend/qemu.py,os_autoinst/backend/pvm_hmc.py,os_autoinst/backend/spvm.py,os_autoinst/backend/svirt.py,os_autoinst/backend/vagrant.py,os_autoinst/backend/virt.py" \
                 t/81-console-registry.py t/82-qemu-builder.py t/83a-qemu-backend.py \
                 t/83b-qemu-backend-start.py t/83b2-qemu-backend-devices.py \
                 t/83b3-qemu-backend-lifecycle.py t/83c-qemu-backend-qmp.py \
@@ -346,37 +346,37 @@ package_gates() {
         s4-vmware)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/console/vmware.py,python/os_autoinst/console/vmware_console.py,python/os_autoinst/console/vmware_datastore.py,python/os_autoinst/console/vmware_scripts.py,python/os_autoinst/console/vmware_soap.py" \
+            python_coverage_for "os_autoinst/console/vmware.py,os_autoinst/console/vmware_console.py,os_autoinst/console/vmware_datastore.py,os_autoinst/console/vmware_scripts.py,os_autoinst/console/vmware_soap.py" \
                 t/109-vmware-console.py t/109a-vmware-websocket.py t/109b-vmware-datastore.py
             ;;
         s4-s3270)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/console/s3270.py" t/108-s3270-console.py
+            python_coverage_for "os_autoinst/console/s3270.py" t/108-s3270-console.py
             ;;
         s4-ssh)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/console/network_console.py,python/os_autoinst/console/ssh_serial.py,python/os_autoinst/console/ssh_xterm_vt.py,python/os_autoinst/console/ssh_xterm_ipmi.py,python/os_autoinst/console/ssh_iucvconn.py,python/os_autoinst/console/ssh_x3270.py,python/os_autoinst/console/tty_console.py" \
+            python_coverage_for "os_autoinst/console/network_console.py,os_autoinst/console/ssh_serial.py,os_autoinst/console/ssh_xterm_vt.py,os_autoinst/console/ssh_xterm_ipmi.py,os_autoinst/console/ssh_iucvconn.py,os_autoinst/console/ssh_x3270.py,os_autoinst/console/tty_console.py" \
                 t/108-ssh-serial.py t/109-ssh-xterm-vt.py t/110-ssh-xterm-ipmi.py \
                 t/111-ssh-iucvconn.py t/112-ssh-x3270.py t/113-tty-console.py t/114-network-console.py
             ;;
         s4-video-stream)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/console/video_base.py,python/os_autoinst/console/video_stream.py,python/os_autoinst/console/video_commands.py,python/os_autoinst/console/video_frames.py,python/os_autoinst/console/video_input.py" \
+            python_coverage_for "os_autoinst/console/video_base.py,os_autoinst/console/video_stream.py,os_autoinst/console/video_commands.py,os_autoinst/console/video_frames.py,os_autoinst/console/video_input.py" \
                 t/103-video-stream-console.py t/103a-video-stream-frames.py t/103b-video-stream-input.py
             ;;
         s4-vnc)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/console/local_xvnc.py,python/os_autoinst/console/vnc.py,python/os_autoinst/console/vnc_base.py,python/os_autoinst/console/vnc_constants.py,python/os_autoinst/console/vnc_des.py,python/os_autoinst/console/vnc_errors.py,python/os_autoinst/console/vnc_framebuffer.py,python/os_autoinst/console/vnc_input.py,python/os_autoinst/console/vnc_native.py,python/os_autoinst/console/vnc_socket.py" \
+            python_coverage_for "os_autoinst/console/local_xvnc.py,os_autoinst/console/vnc.py,os_autoinst/console/vnc_base.py,os_autoinst/console/vnc_constants.py,os_autoinst/console/vnc_des.py,os_autoinst/console/vnc_errors.py,os_autoinst/console/vnc_framebuffer.py,os_autoinst/console/vnc_input.py,os_autoinst/console/vnc_native.py,os_autoinst/console/vnc_socket.py" \
                 t/104-vnc-base.py t/105-local-xvnc.py t/106-vnc.py t/106a-vnc-framebuffer.py t/106b-vnc-input.py
             ;;
         s4-virtio-terminal)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/console/virtio_terminal.py" t/107-virtio-terminal.py
+            python_coverage_for "os_autoinst/console/virtio_terminal.py" t/107-virtio-terminal.py
             ;;
         s5)
             style_gates || return 1
@@ -392,13 +392,13 @@ package_gates() {
         s5-forwards)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/perl_forwarders.py,python/os_autoinst/perl_host.py" \
+            python_coverage_for "os_autoinst/perl_forwarders.py,os_autoinst/perl_host.py" \
                 t/92-perl-host.py t/77-forwards.py || return 1
             ;;
         s6)
             style_gates || return 1
             compile_gate || return 1
-            python_coverage_for "python/os_autoinst/isotovideo/__init__.py,python/os_autoinst/isotovideo/__main__.py,python/os_autoinst/isotovideo/cli.py,python/os_autoinst/isotovideo/command_handler.py,python/os_autoinst/isotovideo/dewebsockify.py,python/os_autoinst/isotovideo/driver.py,python/os_autoinst/isotovideo/exceptions.py,python/os_autoinst/isotovideo/llm_analysis.py,python/os_autoinst/isotovideo/needle_downloader.py,python/os_autoinst/isotovideo/runner.py,python/os_autoinst/isotovideo/utils.py" \
+            python_coverage_for "os_autoinst/isotovideo/__init__.py,os_autoinst/isotovideo/__main__.py,os_autoinst/isotovideo/cli.py,os_autoinst/isotovideo/command_handler.py,os_autoinst/isotovideo/dewebsockify.py,os_autoinst/isotovideo/driver.py,os_autoinst/isotovideo/exceptions.py,os_autoinst/isotovideo/llm_analysis.py,os_autoinst/isotovideo/needle_downloader.py,os_autoinst/isotovideo/runner.py,os_autoinst/isotovideo/utils.py" \
                 t/92-perl-host.py t/95-isotovideo-command-handler.py t/95a-isotovideo-utils.py t/95b-needle-downloader.py \
                 t/95c-llm-analysis.py t/95d-dewebsockify.py t/95e-isotovideo-driver.py \
                 t/95f-isotovideo-runner.py t/95g-ipc-replay.py t/95i-isotovideo-cli.py t/95j-isotovideo-cli-dispatch.py t/95k-debugviewer-path.py \
@@ -420,7 +420,7 @@ package_gates() {
             full_stack || return 1
             run full-stack-python env OS_AUTOINST_IMPL_AUTOTEST=python OS_AUTOINST_IMPL_BACKEND=python \
                 flock "$full_stack_lock" make test-perl-testsuite TESTS="t/99-full-stack.t" || return 1
-            python_coverage_for "python/os_autoinst/autotest.py,python/os_autoinst/isotovideo/driver.py,python/os_autoinst/isotovideo/utils.py,python/os_autoinst/console/video_frames.py,python/os_autoinst/console/vnc_native.py,python/os_autoinst/needle_image.py" \
+            python_coverage_for "os_autoinst/autotest.py,os_autoinst/isotovideo/driver.py,os_autoinst/isotovideo/utils.py,os_autoinst/console/video_frames.py,os_autoinst/console/vnc_native.py,os_autoinst/needle_image.py" \
                 t/87-needle.py t/91-autotest.py t/92-perl-host.py t/93-lua-host.py \
                 t/95a-isotovideo-utils.py t/95e-isotovideo-driver.py t/95f-isotovideo-runner.py \
                 t/95j-isotovideo-cli-dispatch.py t/95k-debugviewer-path.py \

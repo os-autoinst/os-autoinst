@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+
 from os_autoinst import autotest, needle, perl_forwarders, perl_host, testapi, testapi_screen, testapi_vars
 
 MAIN_PM = textwrap.dedent(

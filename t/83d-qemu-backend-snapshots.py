@@ -5,12 +5,13 @@
 from types import SimpleNamespace
 
 import pytest
+from qemu_backend_helpers import no_sleep
+
 from os_autoinst.backend import qemu as qemu_module
 from os_autoinst.backend import qemu_migration, qemu_snapshot
 from os_autoinst.backend.qemu import QemuBackend
 from os_autoinst.console.base import Console
 from os_autoinst.console.registry import ConsoleRegistry
-from qemu_backend_helpers import no_sleep
 
 
 class DummyConsole(Console):

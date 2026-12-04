@@ -276,7 +276,7 @@ class PerlHost:
     def _include_paths(self, forwarder_dir: str) -> list[str]:
         """Return @INC entries, forwarders first so they shadow the Perl bodies."""
         module_dir = Path(__file__).resolve()
-        paths = [forwarder_dir, str(module_dir.parents[1]), str(module_dir.parents[2])]
+        paths = [forwarder_dir, str(module_dir.parents[1])]
         if self.casedir:
             paths.insert(1, str(self.casedir))
             paths.insert(2, str(self.casedir / "lib"))
@@ -295,7 +295,7 @@ class PerlHost:
         cmd = ["perl"]
         for path in self._include_paths(self.forwarder_dir.name):
             cmd.extend(["-I", path])
-        cmd.extend(["-I", str(Path(__file__).resolve().parents[2] / "t/lib")])
+        cmd.extend(["-I", str(Path(__file__).resolve().parents[1] / "t/lib")])
         cmd.extend(["-e", RUNNER])
 
         env = dict(os.environ)

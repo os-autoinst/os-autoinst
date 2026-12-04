@@ -5,6 +5,7 @@
 from pathlib import Path
 
 import pytest
+
 from os_autoinst.qemu import proc as proc_module
 from os_autoinst.qemu.proc import Proc
 

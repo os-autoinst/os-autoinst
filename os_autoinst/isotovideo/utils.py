@@ -534,7 +534,7 @@ def load_test_schedule() -> None:
 
 def _debugviewer_path(root: Path | None = None) -> str | None:
     """Return the first existing debugviewer executable, like ``$topdir/debugviewer``."""
-    base = root or Path(__file__).resolve().parents[3]
+    base = root or Path(__file__).resolve().parents[2]
     candidates = [base / "debugviewer", base / "debugviewer" / "debugviewer"]
     data_dir = os.environ.get("OS_AUTOINST_DATA_DIR")
     if data_dir:

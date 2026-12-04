@@ -5,12 +5,13 @@
 import socket
 
 import pytest
+from qemu_backend_helpers import DummyConsole, FakeQmp, option_values
+
 from os_autoinst.backend import qemu as qemu_module
 from os_autoinst.backend.qemu import (
     QemuBackend,
 )
 from os_autoinst.console.registry import ConsoleRegistry
-from qemu_backend_helpers import DummyConsole, FakeQmp, option_values
 
 
 @pytest.fixture(autouse=True)

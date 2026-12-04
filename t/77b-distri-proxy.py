@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
+
 from os_autoinst import autotest, distribution, perl_forwarders, perl_host
 from os_autoinst import vars as autoinst_vars
 

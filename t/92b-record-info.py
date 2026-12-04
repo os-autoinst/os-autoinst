@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+
 from os_autoinst import autotest, perl_host
 
 RECORDS_PM = textwrap.dedent(

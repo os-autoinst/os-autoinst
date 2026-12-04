@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+
 from os_autoinst import autotest, testapi, testapi_vm, vars
 
 

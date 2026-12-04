@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import struct
 
-import os_autoinst.backend as backend_package
 import pytest
+from vnc_helpers import FakeSocket, make_vnc, server_init
+
+import os_autoinst.backend as backend_package
 from os_autoinst.console import vnc as vnc_module
 from os_autoinst.console import vnc_socket as vnc_socket_module
 from os_autoinst.console.vnc import VNC, VNCProtocolError, VNCSetupError, des_encrypt
-from vnc_helpers import FakeSocket, make_vnc, server_init
 
 
 def test_package_import_order_is_circular_safe():

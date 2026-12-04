@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Installable entry point for the Python os-autoinst orchestrator.
 
-The implementation lives in ``python/os_autoinst/isotovideo``. The module path is
+The implementation lives in ``os_autoinst/isotovideo``. The module path is
 derived from this file so the same script runs from the source tree and from the
-installed ``lib/os-autoinst/python`` layout without a ``PYTHONPATH``.
+installed ``lib/os-autoinst`` layout without a ``PYTHONPATH``.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ if not _installed_version.startswith("@"):
     os.environ.setdefault("OS_AUTOINST_VERSION", _installed_version)
 
 _root = Path(__file__).resolve().parent
-for _candidate in (_root / "python", _root.parent / "python", _root.parent / "lib/os-autoinst/python"):
+for _candidate in (_root, _root.parent, _root.parent / "lib/os-autoinst"):
     if _candidate.is_dir() and str(_candidate) not in sys.path:
         sys.path.insert(0, str(_candidate))
 

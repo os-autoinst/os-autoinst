@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from migration_commands_servers import JOB, SpawnedServer, http_request, make_workdir, read_status_line
+
 from os_autoinst import commands as cs
 from os_autoinst import ipc
 

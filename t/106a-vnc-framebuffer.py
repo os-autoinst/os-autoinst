@@ -10,6 +10,8 @@ import zlib
 from pathlib import Path
 
 import pytest
+from vnc_helpers import DATA, make_vnc, rectangle, update_message
+
 from os_autoinst.console.vnc import VNC, VNCProtocolError, _native
 from os_autoinst.console.vnc_constants import (
     ENC_RAW,
@@ -26,7 +28,6 @@ from os_autoinst.console.vnc_constants import (
     MSG_IKVM_VIDEO_INFO,
     MSG_IKVM_VIEWER_LANG,
 )
-from vnc_helpers import DATA, make_vnc, rectangle, update_message
 
 
 def test_send_update_requests_force_and_stall(monkeypatch: pytest.MonkeyPatch):

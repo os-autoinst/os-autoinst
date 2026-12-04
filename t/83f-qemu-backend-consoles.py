@@ -5,6 +5,7 @@
 import os
 
 import pytest
+
 from os_autoinst.backend.errors import BackendError
 from os_autoinst.backend.qemu import QemuBackend
 from os_autoinst.console.registry import ConsoleRegistry

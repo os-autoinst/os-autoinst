@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import pytest
+
 from os_autoinst.backend.base import Backend
 from os_autoinst.backend.errors import BackendError
 from os_autoinst.backend.s390x import S390X_CONSOLE, S390X_CONSOLE_CLASS, S390xBackend

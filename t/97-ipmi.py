@@ -8,6 +8,7 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import]
 
 import pytest
 from ipmi_helpers import Runner, completed, make_backend, make_registry, make_vars, record_ipmitool
+
 from os_autoinst.backend import ipmi as ipmi_module
 from os_autoinst.backend.base import Backend
 from os_autoinst.backend.errors import BackendError

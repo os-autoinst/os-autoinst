@@ -13,6 +13,7 @@ import signal
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import vars
 from os_autoinst.isotovideo import command_handler, runner
 

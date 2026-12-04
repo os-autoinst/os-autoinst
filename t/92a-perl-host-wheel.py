@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import perl_host
 from os_autoinst.isotovideo import perl_include
 

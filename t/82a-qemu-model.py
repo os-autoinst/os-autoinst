@@ -4,6 +4,7 @@
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 
 import pytest
+
 from os_autoinst.qemu.blockdev import BlockDev
 from os_autoinst.qemu.controller import ControllerConf, DriveController
 from os_autoinst.qemu.mutparams import MutParams

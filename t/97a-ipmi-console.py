@@ -7,6 +7,7 @@ import io
 
 import pytest
 from ipmi_helpers import SOL_CLASS, DummyConsole, FakeConsole, FakeSelector, make_registry, make_vars
+
 from os_autoinst import impl_switch
 from os_autoinst.console import ipmi_sol
 from os_autoinst.console.ipmi_sol import IpmiSol

@@ -13,6 +13,7 @@ from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
+
 from os_autoinst import ipc as ipc_module
 from os_autoinst.ipc import (
     FilenoCapable,

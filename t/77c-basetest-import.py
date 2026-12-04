@@ -8,6 +8,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import perl_forwarders, perl_host
 
 DISTRI_ROOT = Path.home() / "local/os-autoinst"

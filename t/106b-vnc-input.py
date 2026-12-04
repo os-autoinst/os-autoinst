@@ -7,8 +7,9 @@ from __future__ import annotations
 import struct
 
 import pytest
-from os_autoinst.console import vnc_input as vnc_input_module
 from vnc_helpers import make_vnc
+
+from os_autoinst.console import vnc_input as vnc_input_module
 
 
 def test_key_mapping_and_event_encoding(monkeypatch: pytest.MonkeyPatch):

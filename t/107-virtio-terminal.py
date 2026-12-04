@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import pytest
+
 from os_autoinst.console import virtio_terminal
 from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.console.virtio_terminal import VirtioTerminal

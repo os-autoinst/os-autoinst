@@ -18,6 +18,7 @@ from migration_commands_servers import (
     post_json,
 )
 from migration_commands_ws import WS_BINARY, WS_CLOSE, WS_PING, WS_PONG, WS_TEXT, start_ws
+
 from os_autoinst import commands as cs
 
 

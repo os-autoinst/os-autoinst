@@ -7,6 +7,7 @@ import socket
 import time
 
 from backend_helpers import FakeImage, make_backend
+
 from os_autoinst import ipc
 from os_autoinst.backend.base import Backend
 

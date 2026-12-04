@@ -7,6 +7,7 @@ import socket
 from types import SimpleNamespace
 
 import pytest
+
 from os_autoinst.backend import qemu as qemu_module
 from os_autoinst.backend.qemu import QemuBackend
 

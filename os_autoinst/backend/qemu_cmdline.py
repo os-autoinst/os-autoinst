@@ -140,7 +140,7 @@ class CmdlineMixin:
             builder.static_param("smbios", self.variables["QEMU_SMBIOS"])
 
         if self.variables.get("LAPTOP"):
-            topdir = Path(__file__).resolve().parents[3]
+            topdir = Path(__file__).resolve().parents[2]
             laptop_path = topdir / "dmidata" / str(self.variables["LAPTOP"])
             for f in sorted(laptop_path.glob("*.bin")):
                 builder.static_param("smbios", f"file={f}")

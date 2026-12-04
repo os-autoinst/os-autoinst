@@ -4,10 +4,11 @@
 # ruff: file-ignore[unused-method-argument, unused-lambda-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access, float-equality-comparison]
 
 import pytest
+from qemu_backend_helpers import no_sleep
+
 from os_autoinst.backend import qemu as qemu_module
 from os_autoinst.backend import qemu_migration, qemu_qmp
 from os_autoinst.backend.qemu import QemuBackend
-from qemu_backend_helpers import no_sleep
 
 
 class FakeQmpRouter:

@@ -65,7 +65,7 @@ class ComponentRegistryError(RuntimeError):
 
 
 def _root() -> Path:
-    return Path(__file__).resolve().parents[3]
+    return Path(__file__).resolve().parents[2]
 
 
 def _version_string(root: Path | None = None) -> str:

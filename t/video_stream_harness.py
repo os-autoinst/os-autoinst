@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import osutils
 
 CORE_LIBRARY = Path(__file__).resolve().parent.parent / "rust/target/release/libos_autoinst_core.so"

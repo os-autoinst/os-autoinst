@@ -5,6 +5,8 @@
 import socket
 
 import pytest
+from qemu_backend_helpers import FakeQmp, option_values
+
 from os_autoinst.backend import qemu as qemu_module
 from os_autoinst.backend import qemu_params, qemu_process
 from os_autoinst.backend.qemu import (
@@ -16,7 +18,6 @@ from os_autoinst.backend.qemu import (
     find_qemu_img,
 )
 from os_autoinst.qemu.builder import QemuBuilder
-from qemu_backend_helpers import FakeQmp, option_values
 
 # Runs the real `backend::qemu->start_qemu` with the same variable fixture and mocks the
 # process, QMP, storage and console side effects, then prints the Perl builder's command

@@ -8,6 +8,7 @@ import types
 from unittest.mock import MagicMock
 
 import pytest
+
 from os_autoinst import autotest, distribution, lua_host, perl_host, testapi_console, testapi_input, testapi_vars, vars
 
 

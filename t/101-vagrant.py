@@ -7,6 +7,7 @@ from __future__ import annotations
 import types
 
 import pytest
+
 from os_autoinst.backend import vagrant
 from os_autoinst.backend.base import Backend
 from os_autoinst.backend.errors import BackendError

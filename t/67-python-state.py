@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from os_autoinst.state import BASE_STATE_FILE, STATUS_FILE, serialize_state
 
 

@@ -3,6 +3,8 @@
 # ruff: file-ignore[import-private-name, private-member-access]
 
 import pytest
+from vmware_helpers import FakeResponse
+
 from os_autoinst.console import vmware_soap as vmware_module
 from os_autoinst.console.vmware_soap import (
     _find_text,
@@ -13,7 +15,6 @@ from os_autoinst.console.vmware_soap import (
     _prepare_vmware_request,
     _without_credentials,
 )
-from vmware_helpers import FakeResponse
 
 
 def test_post_sends_the_soap_request_and_reads_cookies(monkeypatch):

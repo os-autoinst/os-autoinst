@@ -10,6 +10,7 @@ import types
 
 import pytest
 from backend_helpers import FakeConsole, make_backend
+
 from os_autoinst import ipc
 from os_autoinst.backend import base as backend_base
 from os_autoinst.backend.base import Backend, NamedSelect

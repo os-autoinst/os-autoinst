@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+
 from os_autoinst import autotest, log, testapi, testapi_vars, vars
 
 

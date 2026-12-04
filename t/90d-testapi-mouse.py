@@ -5,6 +5,7 @@
 from typing import Any
 
 import pytest
+
 from os_autoinst import autotest, testapi, testapi_mouse, testapi_screen, vars
 
 

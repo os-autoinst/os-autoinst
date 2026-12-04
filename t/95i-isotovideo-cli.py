@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import impl_switch, vars
 from os_autoinst.isotovideo import cli, utils
 

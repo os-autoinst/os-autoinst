@@ -5,9 +5,10 @@
 import paramiko
 import pytest
 import svirt_ssh_fakes
+from svirt_ssh_fakes import FakeParamikoChannel, FakeSftp, FakeSSHClient
+
 from os_autoinst.backend import svirt_ssh
 from os_autoinst.backend.svirt import SshChannel, SshConnectionError, SshSession
-from svirt_ssh_fakes import FakeParamikoChannel, FakeSftp, FakeSSHClient
 
 
 @pytest.fixture(autouse=True)

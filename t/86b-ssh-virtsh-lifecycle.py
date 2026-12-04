@@ -3,12 +3,13 @@
 
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
+from svirt_virtsh_fakes import FakeBackend
+
 from os_autoinst.console.ssh_virtsh import (
     SshVirtsh,
     SshVirtshError,
     SshVirtshSUT,
 )
-from svirt_virtsh_fakes import FakeBackend
 
 
 def test_ssh_virtsh_define_and_start(capsys):

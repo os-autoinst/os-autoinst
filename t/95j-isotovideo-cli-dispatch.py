@@ -11,10 +11,11 @@ import runpy
 from pathlib import Path
 
 import pytest
+from port_helpers import free_port
+
 from os_autoinst import autotest, basetest, impl_switch, log, state, vars
 from os_autoinst.isotovideo import cli, llm_analysis, utils
 from os_autoinst.isotovideo import runner as runner_module
-from port_helpers import free_port
 
 
 @pytest.fixture(autouse=True)

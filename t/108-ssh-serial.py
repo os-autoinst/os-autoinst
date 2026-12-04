@@ -3,6 +3,7 @@
 
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
+
 from os_autoinst import vars as runtime_vars
 from os_autoinst.console import ssh_serial
 from os_autoinst.console.ssh_serial import SSHSerial

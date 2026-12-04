@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from backend_helpers import match_needle
+
 from os_autoinst import core, needle
 
 FIXTURES = Path(__file__).parent / "data/059-bootloader-net-source"

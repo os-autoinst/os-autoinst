@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
+
 from os_autoinst import log
 
 PERL = "/usr/bin/perl"

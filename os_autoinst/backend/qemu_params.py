@@ -342,7 +342,7 @@ def check_laptop(variables: Mapping[str, object], topdir: Path | None = None) ->
         raise ValueError(msg)
     if laptop_str == "1":
         laptop_str = "hp_elitebook_820g1"
-    base = topdir or Path(__file__).resolve().parents[3]
+    base = topdir or Path(__file__).resolve().parents[2]
     dmi_dir = base / "dmidata" / laptop_str
     if not dmi_dir.is_dir():
         msg = f"no dmi data for '{laptop_str}'\n"

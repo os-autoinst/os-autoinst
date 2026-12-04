@@ -7,6 +7,7 @@
 
 import pytest
 import video_stream_harness as harness
+
 from os_autoinst.console.video_stream import VideoStreamConsole
 
 

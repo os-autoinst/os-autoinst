@@ -3,6 +3,7 @@
 
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
+
 from os_autoinst.backend.consoles import ConsoleBackend
 from os_autoinst.console.base import Console
 from os_autoinst.console.console_proxy import ConsoleProxy, ConsoleProxyError

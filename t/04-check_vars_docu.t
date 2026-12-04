@@ -16,7 +16,7 @@ require IPC::System::Simple;
 use autodie ':all';
 
 use constant {
-    BACKEND_DIR => "$FindBin::Bin/../python/os_autoinst/backend",
+    BACKEND_DIR => "$FindBin::Bin/../os_autoinst/backend",
     DOC_DIR => "$FindBin::Bin/../doc",
 };
 use constant VARS_DOC => DOC_DIR . '/backend_vars.md';

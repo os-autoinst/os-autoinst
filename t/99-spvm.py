@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import pytest
+
 from os_autoinst import log
 from os_autoinst.backend.errors import BackendError
 from os_autoinst.backend.spvm import SPVM_CONSOLE, SPVM_CONSOLE_CLASS, SpvmBackend

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import pytest
+
 from os_autoinst import log
 from os_autoinst.isotovideo import cli, runner, utils
 

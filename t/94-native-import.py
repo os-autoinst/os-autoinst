@@ -23,7 +23,7 @@ print("native", testapi.get_var("NATIVE"))
 
 
 def test_native_test_api_imports_without_binding() -> None:
-    env = dict(os.environ, PYTHONPATH=str(REPO / "python"))
+    env = dict(os.environ, PYTHONPATH=str(REPO))
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [sys.executable, "-c", PROBE],
         env=env,

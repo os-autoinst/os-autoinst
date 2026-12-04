@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from migration_commands_parity import HTTP_CASES, UNSET, parse_cpio, run_http_cases
 from migration_commands_servers import InProcessServer, LegacyServer, make_workdir
+
 from os_autoinst import commands as cs
 from os_autoinst import ipc
 

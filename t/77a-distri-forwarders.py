@@ -9,6 +9,7 @@ import textwrap
 from typing import TYPE_CHECKING
 
 import pytest
+
 from os_autoinst import perl_forwarders, perl_host
 from os_autoinst.backend import perl_compat, svirt
 from os_autoinst.isotovideo import command_handler

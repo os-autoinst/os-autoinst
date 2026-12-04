@@ -7,8 +7,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-import os_autoinst.backend as backend_package
 import pytest
+
+import os_autoinst.backend as backend_package
 from os_autoinst.console import local_xvnc as local_module
 from os_autoinst.console.local_xvnc import FONTS_DIR_CONTENT, LocalXvnc
 
