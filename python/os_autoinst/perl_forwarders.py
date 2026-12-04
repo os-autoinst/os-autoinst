@@ -161,6 +161,63 @@ NEEDLE_EXPORTS = (
 )
 
 
+IMPORT_MARKER = "__IMPORT_BLOCK__"
+
+IMPORT = """sub _export_packages ($class) {
+    no strict 'refs';
+    return ($class, @{"${class}::ISA"});
+}
+
+sub _export_scopes ($class) {
+    my (@export, @export_ok);
+    for my $package (_export_packages($class)) {
+        no strict 'refs';
+        push @export, @{"${package}::EXPORT"};
+        push @export_ok, @{"${package}::EXPORT_OK"};
+    }
+    return (\\@export, \\@export_ok);
+}
+
+sub _export_owner ($class, $name) {
+    no strict 'refs';
+    (my $bare = $name) =~ s/^[\\$@%]//;
+    my $is_variable = $name =~ /^[\\$@%]/;
+    for my $package (_export_packages($class)) {
+        my $stash = \\%{"${package}::"};
+        return $package if $is_variable ? exists $stash->{$bare} : defined &{"${package}::$bare"};
+    }
+    return;
+}
+
+sub _export_symbol ($caller, $owner, $name) {
+    no strict 'refs';
+    (my $bare = $name) =~ s/^[\\$@%]//;
+    *{"${caller}::$bare"} = $name =~ /^[\\$@%]/ ? \\*{"${owner}::$bare"} : \\&{"${owner}::$bare"};
+}
+
+sub import ($class, @args) {
+{import_prelude}    my $caller = caller;
+    my ($export, $export_ok) = _export_scopes($class);
+    my %declared;
+    @declared{@$export, @$export_ok} = ();
+    my @wanted;
+    if (@args) {
+        for my $argument (@args) {
+            if ($argument eq ':DEFAULT') { push @wanted, @$export }
+            elsif ($argument eq ':ALL') { push @wanted, @$export, @$export_ok }
+            else { push @wanted, $argument }
+        }
+    }
+    else { @wanted = @$export }
+    for my $name (@wanted) {
+        my $owner = _export_owner($class, $name);
+        die qq{"$name" is not exported by the $class module\\n} if !$owner && %declared;
+        _export_symbol($caller, $owner, $name) if $owner;
+    }
+}
+"""
+
+
 DISTRI_RPC = """
 sub _distri_rpc ($func, @args) {
     my $response = main::rpc_call('distribution', $func, [map { _wire($_) } @args]);
@@ -296,6 +353,7 @@ class ModuleSpec:
     positional_only: bool = False
     accessors: bool = True
     prelude: str = ""
+    import_prelude: str = ""
     list_returns: frozenset[str] = frozenset()
     extra: str = ""
 
@@ -337,7 +395,11 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
     ),
     "lockapi": ModuleSpec(exports=LOCKAPI_EXPORTS),
     "mmapi": ModuleSpec(exports=MMAPI_EXPORTS),
-    "basetest": ModuleSpec(),
+    "basetest": ModuleSpec(
+        import_prelude=(
+            "    strict->import;\n    warnings->import;\n    warnings->unimport('experimental::signatures');\n"
+        ),
+    ),
     "distribution": ModuleSpec(
         methods=DISTRIBUTION_CALLS,
         extra=DISTRI_GUARD,
@@ -480,18 +542,7 @@ TEMPLATE = textwrap.dedent(
     our @EXPORT = qw({exports});
     our @EXPORT_OK = qw({export_ok});
 
-    sub import ($class, @args) {{
-        my $caller = caller;
-        my @wanted = @args ? map {{ $_ eq ':DEFAULT' ? @EXPORT : $_ }} @args : @EXPORT;
-        my %exported = map {{ $_ => 1 }} (@EXPORT, @EXPORT_OK);
-        no strict 'refs';
-        for my $name (@wanted) {{
-            die qq{{"$name" is not exported by the $class module\\n}} unless $exported{{$name}};
-            (my $bare = $name) =~ s/^[\\$@%]//;
-            my $is_variable = $name =~ /^[\\$@%]/;
-            *{{"${{caller}}::$bare"}} = $is_variable ? \\*{{"${{class}}::$bare"}} : \\&{{"${{class}}::$bare"}};
-        }}
-    }}
+    __IMPORT_BLOCK__
 
     sub _wire ($value) {{
         return {{callback => main::_register_callback($value)}} if ref $value eq 'CODE';
@@ -667,9 +718,10 @@ def render(module: str) -> str:
     if spec is None:
         message = f"no forwarder for module {module}"
         raise ValueError(message)
-    return TEMPLATE.format(
+    source = TEMPLATE.format(
         module=module,
         prelude=spec.prelude,
+        import_block=IMPORT_MARKER,
         declarations=_declarations(spec.variables),
         exports=" ".join([*spec.exports, *spec.export_vars]),
         export_ok=" ".join(spec.export_ok),
@@ -684,6 +736,8 @@ def render(module: str) -> str:
         tie_class=TIE_CLASS.replace("__MODULE__", module) if spec.variables else "",
         tie_blocks=_tie_blocks(module, spec.variables),
     )
+    import_block = IMPORT.replace("{import_prelude}", spec.import_prelude)
+    return source.replace(f"{IMPORT_MARKER}\n", import_block)
 
 
 def write_all(directory: str | Path) -> list[Path]:
