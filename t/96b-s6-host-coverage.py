@@ -23,6 +23,7 @@ def test_perl_host_json_and_dispatch(monkeypatch):
     assert perl_host._json_safe([1, {"a": object()}]) == [1, {"a": None}]
     assert perl_host._json_safe(object()) is None
     fake = MagicMock()
+    fake.add_console.return_value = None
     monkeypatch.setattr(autotest, "get_distri", lambda: fake)
     host = perl_host.PerlHost()
     assert host._dispatch_call("distribution", "add_console", [1], {}) is None

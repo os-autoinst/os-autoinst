@@ -525,6 +525,8 @@ def test_host_surface_helpers(host: perl_host.PerlHost) -> None:
 def test_distribution_variables_are_not_forwarded() -> None:
     host = perl_host.PerlHost()
     distri = MagicMock(spec=["init", "add_console"])
+    distri.init.return_value = None
+    distri.add_console.return_value = None
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(autotest, "get_distri", MagicMock(return_value=distri))
         assert host._dispatch_call("distribution", "init", []) is None  # ruff: ignore[private-member-access]

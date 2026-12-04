@@ -4,11 +4,22 @@
 
 from __future__ import annotations
 
+import inspect
 import textwrap
 from dataclasses import dataclass, field
 from pathlib import Path
 
-TESTAPI_SUBS = ("get_distribution", "set_distribution")
+from os_autoinst.distribution import Distribution
+
+TESTAPI_SUBS = ("get_distribution",)
+
+DISTRIBUTION_GUARD = "pretty_serial_marker_guard"
+
+DISTRIBUTION_METHODS = tuple(
+    name for name, _member in inspect.getmembers(Distribution, inspect.isfunction) if not name.startswith("_")
+)
+
+DISTRIBUTION_CALLS = tuple(name for name in DISTRIBUTION_METHODS if name != DISTRIBUTION_GUARD)
 
 TESTAPI_EXPORTS = (
     "get_realname",
@@ -150,6 +161,114 @@ NEEDLE_EXPORTS = (
 )
 
 
+DISTRI_RPC = """
+sub _distri_rpc ($func, @args) {
+    my $response = main::rpc_call('distribution', $func, [map { _wire($_) } @args]);
+    die $response->{error} if ref $response eq 'HASH' && $response->{error};
+    my $ret = ref $response eq 'HASH' ? $response->{ret} : $response;
+    return $ret;
+}
+
+sub set_distribution (@args) {
+    my ($target) = @args;
+    my $response = main::rpc_call('testapi', 'set_distribution', [map { _wire($_) } @args]);
+    die $response->{error} if ref $response eq 'HASH' && $response->{error};
+    return $distri = undef unless defined $target;
+    $distri = testapi::Distribution::_wrap($target);
+    return $distri->init;
+}
+"""
+
+
+DISTRI_PROXY = """
+package testapi::Distribution;
+
+use Scalar::Util ();
+
+our $AUTOLOAD;
+my %TARGET_CLASS;
+
+sub _target_class ($self) {
+    return unless ref $self;
+    return $TARGET_CLASS{Scalar::Util::refaddr($self)};
+}
+
+sub _wrap ($target) {
+    return $target unless ref $target && Scalar::Util::reftype($target) eq 'HASH';
+    my $class = _target_class($target) // ref $target;
+    $TARGET_CLASS{Scalar::Util::refaddr($target)} = $class;
+    return bless $target, __PACKAGE__;
+}
+
+sub _dispatch ($self, $method, @args) {
+    my $class = _target_class($self);
+    my $override = $class ? $class->can($method) : undef;
+    my $base = distribution->can($method);
+    return $override->($self, @args)
+      if $override && (!$base || Scalar::Util::refaddr($override) != Scalar::Util::refaddr($base));
+    return testapi::_distri_rpc($method, @args);
+}
+
+sub AUTOLOAD ($self, @args) {
+    my ($method) = our $AUTOLOAD =~ /::([^:]+)$/;
+    my $class = _target_class($self);
+    my $override = $class ? $class->can($method) : undef;
+    return $override->($self, @args) if $override;
+    return testapi::_distri_rpc($method, @args);
+}
+
+sub DESTROY ($self) {
+    my $class = delete $TARGET_CLASS{Scalar::Util::refaddr($self)};
+    $class->DESTROY($self) if $class && $class->can('DESTROY');
+}
+
+sub can ($self, $method) {
+    my $code = UNIVERSAL::can($self, $method);
+    return $code if $code;
+    my $class = _target_class($self);
+    return $class ? $class->can($method) : undef;
+}
+
+sub isa ($self, $class) {
+    return 1 if UNIVERSAL::isa($self, $class);
+    my $target = _target_class($self);
+    return $target ? $target->isa($class) : 0;
+}
+
+{methods}
+package testapi;
+"""
+
+
+def _distribution_proxy() -> str:
+    """Render the proxy class with one method per Python Distribution method."""
+    methods = "\n".join(
+        f"sub {name} ($self, @args) {{ testapi::Distribution::_dispatch($self, '{name}', @args) }}"
+        for name in DISTRIBUTION_CALLS
+    )
+    return DISTRI_PROXY.replace("{methods}", methods)
+
+
+DISTRI_GUARD = """
+sub new ($class, @args) { return bless {}, $class }
+
+sub pretty_serial_marker_guard ($self, $value) {
+    my $old = _rpc('get_pretty_serial_marker');
+    _rpc('set_pretty_serial_marker', $value);
+    return bless {old => $old}, 'distribution::Guard';
+}
+
+package distribution::Guard;
+
+sub DESTROY ($self) {
+    return if $self->{done}++;
+    eval { distribution::_rpc('set_pretty_serial_marker', $self->{old}) };
+}
+
+package distribution;
+"""
+
+
 @dataclass(frozen=True)
 class ModuleSpec:
     """One Perl module generated from its Python counterpart.
@@ -207,7 +326,7 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
             "    my ($code, $timeout, %args) = @_;\n"
             "    $code->();\n"
             "    _rpc('assert_screen_change', undef, $timeout, $args{similarity_level});\n"
-            "}\n"
+            "}\n" + DISTRI_RPC + _distribution_proxy()
         ),
         prelude=("\nour $distri;\n\nuse constant DEFAULT_MAX_INTERVAL => 250;\nuse constant DEFAULT_TIMEOUT => 90;\n"),
     ),
@@ -220,18 +339,8 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
     "mmapi": ModuleSpec(exports=MMAPI_EXPORTS),
     "basetest": ModuleSpec(),
     "distribution": ModuleSpec(
-        methods=(
-            "init",
-            "add_console",
-            "get_console",
-            "is_applicable",
-            "set_expected_serial_failures",
-            "set_expected_autoinst_failures",
-        ),
-        extra=(
-            "sub new ($class, @args) { my $self = bless {}, $class; $self->init if $self->can('init');"
-            " return $self; }\n"
-        ),
+        methods=DISTRIBUTION_CALLS,
+        extra=DISTRI_GUARD,
     ),
     "osutils": ModuleSpec(
         export_ok=OSUTILS_EXPORTS,

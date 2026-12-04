@@ -332,13 +332,15 @@ class PerlHost:
             if not callable(fn):
                 msg = f"Undefined subroutine &{module}::{func} called"
                 raise RuntimeError(msg)
+            args = [self._callable_args(value) for value in args]
+            named = {key: self._callable_args(value) for key, value in (named or {}).items()}
             try:
-                fn(*args, **(named or {}))
+                ret = fn(*args, **(named or {}))
             except RuntimeError as err:
                 if func == "add_console" and "Can't locate consoles/" in str(err):
                     return None
                 raise
-            return None
+            return self._export(module, ret)
         args = [self._callable_args(value) for value in args]
         named = {key: self._callable_args(value) for key, value in (named or {}).items()}
         if func in VARIABLE_CALLS:
