@@ -9,3 +9,4 @@ Each record states the context, the decision and its consequences; the executabl
 - [ADR 0003: Python orchestrator](0003-python-orchestrator.md)
 - [ADR 0004: Generated Perl forwarders](0004-generated-perl-forwarders.md)
 - [ADR 0005: Remove the legacy implementation](0005-remove-legacy-implementation.md)
+- [ADR 0006: Python package at the repository root](0006-package-at-repo-root.md)

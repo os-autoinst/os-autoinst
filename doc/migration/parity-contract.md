@@ -68,7 +68,7 @@ unrunnable path.
     ```
   - Expected Result: `make` prints `Result: PASS`, pytest reports no failures, exit code 0.
   - No path in this clause was deleted. The Python IPC coverage is `t/64-python-ipc-parity.py`,
-    not the removed `python/t/test_ipc.py`; `t/95g-ipc-replay.py` covers `tools/ipc-replay`.
+    not a removed unit test; `t/95g-ipc-replay.py` covers `tools/ipc-replay`.
 
 ---
 

@@ -1,7 +1,7 @@
 Supported variables per backend
 ===============================
 
-The backends are implemented in `python/os_autoinst/backend/`; this file lists the variables they
+The backends are implemented in `os_autoinst/backend/`; this file lists the variables they
 consume. The table is checked by `t/04-check_vars_docu.t`.
 
 

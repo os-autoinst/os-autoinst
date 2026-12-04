@@ -3,7 +3,7 @@
 Engine-facing terms as used in this repository. The migration documents and ADRs use these
 meanings.
 
-- **isotovideo**: the engine entry point (`script/isotovideo` -> `python/os_autoinst/isotovideo/`).
+- **isotovideo**: the engine entry point (`script/isotovideo` -> `os_autoinst/isotovideo/`).
   It parses the command line, prepares the workdir, starts the child processes, relays commands and
   performs cleanup.
 - **backend**: the component that creates, starts, controls and stops the machine under test and

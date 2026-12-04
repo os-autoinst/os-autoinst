@@ -47,7 +47,7 @@ requires an explicit integration-worker pull request:
      on any failure.
 
 5. **Package & Workspace Layout**:
-   - Python root package: `python/os_autoinst/`.
+   - Python root package: `os_autoinst/`.
    - Rust workspace: `rust/` containing top-level `Cargo.toml`.
 
 ---
@@ -60,15 +60,15 @@ to writing only within its assigned file domain:
 | Package | Allowed Write Paths | Description |
 |---|---|---|
 | `integration` | `dependencies.yaml`, `os-autoinst.spec`, `CMakeLists.txt`, `README.md`, `doc/migration/` updates | Shared build & packaging definitions, repository rebases. |
-| `s0` | `doc/migration/*`, `tools/migration-gates`, `tools/ipc-replay`, `tools/artifact-diff`, `myjsonrpc.pm` (transcript recorder only), `script/isotovideo` (component registry switch only), `python/os_autoinst/*` skeleton, `rust/*` skeleton, CMake wiring for Rust target | Strangler harness, switch, skeletons. |
-| `s0b` | `python/os_autoinst/{bmwqemu,logging,osutils,fd,ipc}.py`, `t/*.py` | Python core runtime primitives. |
+| `s0` | `doc/migration/*`, `tools/migration-gates`, `tools/ipc-replay`, `tools/artifact-diff`, `myjsonrpc.pm` (transcript recorder only), `script/isotovideo` (component registry switch only), `os_autoinst/*` skeleton, `rust/*` skeleton, CMake wiring for Rust target | Strangler harness, switch, skeletons. |
+| `s0b` | `os_autoinst/{bmwqemu,logging,osutils,fd,ipc}.py`, `t/*.py` | Python core runtime primitives. |
 | `s1` | `rust/crates/videoencoder/*`, `rust/crates/snd2png/*`, `rust/crates/debugviewer/*` | Rust leaf CLI tools. |
 | `s2a` | `rust/crates/tinycv/*`, `ppmclibs/*` | Tinycv C-ABI replacement shim. |
 | `s2b` | `rust/crates/tinycv_core/*`, Python bindings, XS compatibility layer | Clean typed tinycv core. |
-| `s3` | `python/os_autoinst/commands/*`, `python/t/test_commands.py` | Python command server and HTTP/WS routes. |
-| `s4f` | `python/os_autoinst/backend/{base,driver,console}.py`, `python/t/test_backend_base.py` | Backend framework in Python. |
-| `s4-qemu` | `python/os_autoinst/backend/qemu.py`, `python/t/test_backend_qemu.py` | QEMU backend port. |
-| `s4-<backend>` | `python/os_autoinst/backend/<backend>.py` | Individual backend ports (svirt, ipmi, etc.). |
-| `s5` | `python/os_autoinst/autotest/*`, `python/t/test_autotest.py` | Autotest, testapi, Perl/Lua host drivers. |
-| `s6` | `python/os_autoinst/orchestrator/*`, `python/t/test_isotovideo.py` | Python isotovideo orchestrator. |
+| `s3` | `os_autoinst/commands/*`, `t/74-commands-http.py`, `t/75-commands-ws.py` | Python command server and HTTP/WS routes. |
+| `s4f` | `os_autoinst/backend/{base,driver,console}.py`, `t/80-backend-framework.py` | Backend framework in Python. |
+| `s4-qemu` | `os_autoinst/backend/qemu.py`, `t/83a-qemu-backend.py` | QEMU backend port. |
+| `s4-<backend>` | `os_autoinst/backend/<backend>.py` | Individual backend ports (svirt, ipmi, etc.). |
+| `s5` | `os_autoinst/autotest/*`, `t/88-basetest.py` and the `t/9*` hosts | Autotest, testapi, Perl/Lua host drivers. |
+| `s6` | `os_autoinst/orchestrator/*`, `t/95*-*.py` | Python isotovideo orchestrator. |
 | `s7` | Legacy code removals, deprecations | Final cleanup and dead code removal. |
