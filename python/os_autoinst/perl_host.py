@@ -28,6 +28,7 @@ RUNNER = textwrap.dedent(
     use warnings;
     use IO::Handle;
     use JSON::PP;
+    use OpenQA::Isotovideo::Interface;
 
     open(my $sock, "+<&=$ENV{OS_AUTOINST_PERL_HOST_FD}") or die "open socket: $!";
     $sock->autoflush(1);
@@ -136,14 +137,6 @@ RUNNER = textwrap.dedent(
         return 1;
     }
 
-    package bmwqemu;
-    sub diag (@args) { main::rpc_call('testapi', 'diag', [@args]) }
-    package autotest;
-    sub loadtest ($script, @args) {
-        my ($positional, $named) = main::_split_args(@args);
-        main::_load_perl_module($script);
-        return main::_roundtrip({cmd => 'loadtest', script => $script, args => $positional, named => $named});
-    }
     package main;
 
     my $run_args;
