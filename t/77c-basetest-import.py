@@ -64,6 +64,20 @@ TOLERANT_MAIN_PM = textwrap.dedent(
     """
 ).lstrip()
 
+SUPER_CONSTRUCTOR_PM = textwrap.dedent(
+    """
+    package fixturechild;
+    use base 'basetest';
+
+    sub new ($class, $args = undef) {
+        my $self = $class->SUPER::new($args);
+        $self->{in_wait_boot} = 0;
+        return $self;
+    }
+    1;
+    """
+).lstrip()
+
 STRICT_MAIN_PM = textwrap.dedent(
     """
     use fixturebase;
@@ -168,3 +182,16 @@ def test_real_distri_module_imports_the_basetest_subclass() -> None:
     finally:
         host.close()
     assert response["status"] == "ok", response.get("message")
+
+
+def test_basetest_constructor_reaches_the_generated_parent(tmp_path: Path) -> None:
+    library = tmp_path / "lib"
+    library.mkdir()
+    (library / "fixturechild.pm").write_text(SUPER_CONSTRUCTOR_PM, encoding="utf-8")
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.load_module("fixturechild.pm")["status"] == "ok"
+        assert host.is_applicable("fixturechild") is True
+    finally:
+        host.close()

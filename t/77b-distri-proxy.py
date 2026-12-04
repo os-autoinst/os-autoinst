@@ -241,6 +241,33 @@ def test_distri_style_main_pm_reaches_the_module_list(tmp_path: Path, monkeypatc
     assert fake.calls == [("init", ()), ("set_expected_serial_failures", ([{"test": "boot", "type": "soft"}],))]
 
 
+def test_real_distri_main_pm_schedules_consoletests(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    casedir = DISTRI_ROOT / "os-autoinst-distri-opensuse"
+    main = casedir / "products/opensuse/main.pm"
+    if not main.is_file():
+        pytest.skip(f"{casedir} is not checked out")
+    monkeypatch.chdir(tmp_path)
+    fake = FakeDistribution()
+    monkeypatch.setattr(autotest, "get_distri", lambda: fake)
+    autoinst_vars.set_var("CASEDIR", str(casedir))
+    autoinst_vars.set_var("PRODUCTDIR", str(casedir / "products/opensuse"))
+    autoinst_vars.set_var("DISTRI", "opensuse")
+    autoinst_vars.set_var("DESKTOP", "minimalx")
+    autoinst_vars.set_var("FLAVOR", "NET")
+    autoinst_vars.set_var("ISO_MAXSIZE", "737280000")
+    autoinst_vars.set_var("VERSION", "Tumbleweed")
+    response = autotest.load_main(main)
+    assert response["status"] == "ok", response.get("message")
+    names = [test.name for test in autotest.testorder]
+    assert "isosize" in names
+    assert "consoletest_setup" in names
+    assert "sshd" in names
+    assert "consoletest_finish" in names
+
+
 @pytest.mark.parametrize(
     ("distri", "extra_vars", "expected_modules"),
     [

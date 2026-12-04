@@ -556,7 +556,11 @@ class PerlHost:
 
     def is_applicable(self, class_name: str, script: str | None = None) -> bool:
         """Ask one Perl test module whether it applies to this job."""
-        return bool(self.request({"cmd": "is_applicable", "class": class_name, "script": script}).get("ret"))
+        response = self.request({"cmd": "is_applicable", "class": class_name, "script": script})
+        if response.get("status") == "error":
+            msg = f"error on {script or class_name}: {response.get('message')}"
+            raise RuntimeError(msg)
+        return bool(response.get("ret"))
 
     def close(self) -> None:
         """Close the socket, stop the child and remove the generated forwarders."""

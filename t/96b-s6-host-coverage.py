@@ -36,6 +36,9 @@ def test_perl_host_json_and_dispatch(monkeypatch):
     assert host.test_flags("x") == {"flag": 1}
     monkeypatch.setattr(host, "request", lambda _cmd: {"ret": 1})
     assert host.is_applicable("x") is True
+    monkeypatch.setattr(host, "request", lambda _cmd: {"status": "error", "message": "boom"})
+    with pytest.raises(RuntimeError, match="error on x: boom"):
+        host.is_applicable("x")
     assert host.test_flags("x") == {}
 
 

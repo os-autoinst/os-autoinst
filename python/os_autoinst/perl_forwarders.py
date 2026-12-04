@@ -338,6 +338,32 @@ def _distribution_proxy() -> str:
     return DISTRI_PROXY.replace("{methods}", methods)
 
 
+BASETEST_CONSTRUCTOR = """
+sub new ($class, $category = undef) {
+    $category ||= 'unknown';
+    my $self = {class => $class};
+    $self->{lastscreenshot} = undef;
+    $self->{details} = [];
+    $self->{result} = undef;
+    $self->{running} = 0;
+    $self->{category} = $category;
+    $self->{test_count} = 0;
+    $self->{screen_count} = 0;
+    $self->{wav_fn} = undef;
+    $self->{recording_number} = 0;
+    $self->{dents} = 0;
+    $self->{post_fail_hook_running} = 0;
+    $self->{timeoutcounter} = 0;
+    $self->{name} = $class;
+    $self->{serial_failures} = [];
+    $self->{autoinst_failures} = [];
+    $self->{fatal_failure} = 0;
+    $self->{execution_time} = 0;
+    $self->{test_start_time} = 0;
+    return bless $self, $class;
+}
+"""
+
 DISTRI_GUARD = """
 sub new ($class, @args) { return bless {}, $class }
 
@@ -432,6 +458,7 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
         import_prelude=(
             "    strict->import;\n    warnings->import;\n    warnings->unimport('experimental::signatures');\n"
         ),
+        extra=BASETEST_CONSTRUCTOR,
     ),
     "distribution": ModuleSpec(
         methods=DISTRIBUTION_CALLS,
