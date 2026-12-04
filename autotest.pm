@@ -64,7 +64,7 @@ sub find_script ($script) {
     my $script_override_path = path($bmwqemu::vars{ASSETDIR} // '', 'other', $script);
     if (-f $script_override_path) {
         bmwqemu::diag("Found override test module for $script: $script_override_path");
-        return defined $casedir ? $script_override_path->to_rel($casedir) : $script_override_path;
+        return $script_override_path->to_abs;
     }
     elsif (defined $casedir && !-f join '/', $casedir, $script) {
         warn "loadtest needs a script below $casedir - $script is not\n";
