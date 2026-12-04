@@ -13,7 +13,7 @@ def select_console(
     console_name: str,
     *_args: object,
     **_kwargs: object,
-) -> None:
+) -> dict[str, object]:
     """Select active console."""
     global _current_console  # ruff: ignore[global-statement]
 
@@ -25,6 +25,7 @@ def select_console(
     response = autotest.query_isotovideo("backend_select_console", payload)
     if isinstance(response, dict) and response.get("error"):
         raise RuntimeError(str(response["error"]))
+    return response if isinstance(response, dict) else {}
 
 
 def console(name: str | None = None) -> object:

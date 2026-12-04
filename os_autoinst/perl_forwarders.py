@@ -278,7 +278,7 @@ sub _distri_rpc ($func, @args) {
 
 sub set_distribution (@args) {
     my ($target) = @args;
-    my $response = main::rpc_call('testapi', 'set_distribution', [map { _wire($_) } @args]);
+    my $response = main::rpc_call('testapi', 'set_distribution', [defined $target ? _wire($target) : undef]);
     die $response->{error} if ref $response eq 'HASH' && $response->{error};
     return $distri = undef unless defined $target;
     $distri = testapi::Distribution::_wrap($target);
@@ -297,13 +297,13 @@ my %TARGET_CLASS;
 
 sub _target_class ($self) {
     return unless ref $self;
-    return $TARGET_CLASS{Scalar::Util::refaddr($self)};
+    return $self->{__os_autoinst_target_class};
 }
 
 sub _wrap ($target) {
     return $target unless ref $target && Scalar::Util::reftype($target) eq 'HASH';
-    my $class = _target_class($target) // ref $target;
-    $TARGET_CLASS{Scalar::Util::refaddr($target)} = $class;
+    return $target if ref $target eq __PACKAGE__;
+    $target->{__os_autoinst_target_class} = ref $target;
     return bless $target, __PACKAGE__;
 }
 
@@ -325,7 +325,7 @@ sub AUTOLOAD ($self, @args) {
 }
 
 sub DESTROY ($self) {
-    my $class = delete $TARGET_CLASS{Scalar::Util::refaddr($self)};
+    my $class = _target_class($self);
     $class->DESTROY($self) if $class && $class->can('DESTROY');
 }
 
@@ -437,7 +437,9 @@ class ModuleSpec:
 FORWARDER_MODULES: dict[str, ModuleSpec] = {
     "testapi": ModuleSpec(
         exports=TESTAPI_EXPORTS,
-        subs=(*TESTAPI_EXPORTS, *TESTAPI_SUBS, "is_serial_terminal"),
+        subs=tuple(
+            name for name in (*TESTAPI_EXPORTS, *TESTAPI_SUBS, "is_serial_terminal") if name != "select_console"
+        ),
         export_ok=("is_serial_terminal",),
         export_vars=("$realname", "$username", "$password", "$serialdev", "%cmd"),
         variables=(("$", "realname"), ("$", "username"), ("$", "password"), ("$", "serialdev"), ("%", "cmd")),
@@ -452,6 +454,18 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
         block_form=frozenset({"wait_screen_change", "assert_screen_change"}),
         object_methods=NEEDLE_OBJECT_METHODS,
         extra=(
+            "sub select_console {\n"
+            "    my ($console, @args) = @_;\n"
+            "    my $response = _rpc('select_console', $console, @args);\n"
+            "    die $response->{error} if ref $response eq 'HASH' && $response->{error};\n"
+            "    $autotest::selected_console = $console;\n"
+            "    if (ref $response eq 'HASH' && $response->{activated}) {\n"
+            "        $testapi::distri->reset_serial_marker($console) if $testapi::distri->can('reset_serial_marker');\n"
+            "        $testapi::distri->activate_console($console, @args);\n"
+            "    }\n"
+            "    $testapi::distri->console_selected($console, @args);\n"
+            "    return $console;\n"
+            "}\n"
             "sub wait_screen_change : prototype(&@) {\n"
             "    my ($code, $timeout, %args) = @_;\n"
             "    $code->() if $code;\n"

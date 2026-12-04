@@ -66,8 +66,8 @@ def test_select_console_sends_the_distribution_console_config(monkeypatch):
     distri.add_console("root-console", "tty-console", {"tty": 3})
     sent = []
     monkeypatch.setattr(autotest, "get_distri", lambda: distri)
-    monkeypatch.setattr(autotest, "query_isotovideo", lambda cmd, args: sent.append((cmd, args)))
-    testapi_console.select_console("root-console")
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda cmd, args: sent.append((cmd, args)) or {"activated": True})
+    assert testapi_console.select_console("root-console") == {"activated": True}
     assert sent == [
         (
             "backend_select_console",

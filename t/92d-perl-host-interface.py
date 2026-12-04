@@ -112,3 +112,60 @@ def test_host_ip_is_exported_for_the_distributions(monkeypatch: pytest.MonkeyPat
         assert host.run_module("host_address", None, "tests/host_address.pm")["status"] == "ok"
     finally:
         host.close()
+
+
+CONSOLE_DISTRI_PM = textwrap.dedent(
+    """
+    package customdistri;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub init ($self) { return 1 }
+    sub activate_console ($self, $console, @args) { testapi::set_var('ACTIVATED', $console) }
+    sub console_selected ($self, $console, @args) { testapi::set_var('SELECTED', $console) }
+    1;
+    """
+).lstrip()
+
+CONSOLE_USER_PM = textwrap.dedent(
+    """
+    package console_user;
+    use feature 'signatures';
+    use testapi;
+    use autotest;
+    use customdistri;
+    sub new ($class) { bless {}, $class }
+    sub run ($self, $run_args = undef) {
+        testapi::set_distribution(customdistri->new());
+        testapi::select_console('root-console');
+        die 'activation hook not called' unless testapi::get_var('ACTIVATED') eq 'root-console';
+        die 'selection hook not called' unless testapi::get_var('SELECTED') eq 'root-console';
+        die 'selected console not tracked' unless $autotest::selected_console eq 'root-console';
+        return {result => 'ok'};
+    }
+    1;
+    """
+).lstrip()
+
+
+def test_select_console_runs_the_distribution_hooks(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """testapi.pm activates and then announces a console to the distribution."""
+    class_dir = tmp_path / "tests"
+    class_dir.mkdir()
+    (class_dir / "customdistri.pm").write_text(CONSOLE_DISTRI_PM, encoding="utf-8")
+    (class_dir / "console_user.pm").write_text(CONSOLE_USER_PM, encoding="utf-8")
+    (tmp_path / "main.pm").write_text("use customdistri;\n1;\n", encoding="utf-8")
+    monkeypatch.setattr(autotest, "get_current_test", MagicMock())
+    monkeypatch.setattr(
+        autotest,
+        "query_isotovideo",
+        lambda cmd, payload=None: {"activated": True} if cmd == "backend_select_console" else {},
+    )
+
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.load_module("tests/console_user.pm")["status"] == "ok"
+        assert host.run_module("console_user", None, "tests/console_user.pm")["status"] == "ok"
+    finally:
+        host.close()
