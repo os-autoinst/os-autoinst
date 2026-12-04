@@ -86,6 +86,7 @@ TESTAPI_EXPORTS = (
     "get_var_array",
     "check_var_array",
     "autoinst_url",
+    "host_ip",
     "stash",
     "delete_stash",
     "debug_stash",

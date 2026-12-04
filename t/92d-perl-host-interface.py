@@ -80,3 +80,35 @@ def test_a_distribution_may_wait_for_a_screen_change_without_a_callback(
         assert host.run_module("wait_change", None, "tests/wait_change.pm")["status"] == "ok"
     finally:
         host.close()
+
+
+HOST_IP_PM = textwrap.dedent(
+    """
+    package host_address;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub run ($self, $run_args = undef) {
+        testapi::set_var('BACKEND', 'qemu');
+        my $ip = testapi::host_ip();
+        die "unexpected host ip '$ip'" unless $ip eq '10.0.2.2';
+        return {result => 'ok'};
+    }
+    1;
+    """
+).lstrip()
+
+
+def test_host_ip_is_exported_for_the_distributions(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """network_utils.pm calls testapi::host_ip() to reach the worker from the SUT."""
+    class_dir = tmp_path / "tests"
+    class_dir.mkdir()
+    (class_dir / "host_address.pm").write_text(HOST_IP_PM, encoding="utf-8")
+    monkeypatch.setattr(autotest, "get_current_test", MagicMock())
+
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.run_module("host_address", None, "tests/host_address.pm")["status"] == "ok"
+    finally:
+        host.close()
