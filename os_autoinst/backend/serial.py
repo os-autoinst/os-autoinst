@@ -75,5 +75,5 @@ class SerialBackend:
 
 def console_screen_read(screen: object, regexp: object, timeout: float, args: dict[str, object]) -> object:
     """Forward a serial terminal read to the console screen."""
-    options = {key: value for key, value in args.items() if key not in {"regexp", "timeout"}}
+    options = {key: value for key, value in args.items() if key not in {"cmd", "json_cmd_token", "regexp", "timeout"}}
     return screen.read_until(regexp, timeout, **options)

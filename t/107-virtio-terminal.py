@@ -276,7 +276,10 @@ def test_snapshot_and_screen_round_trip(tmp_path, monkeypatch):
     assert term.get_snapshot("snap1", "unknown_key") is None
     assert term.get_snapshot("snap1") == {"activated": True, "buffer": "Test data foo"}
 
-    assert term.screen().read_until("Test data ", 60) == {"matched": 1, "string": "Test data "}
+    assert term.screen().read_until("Test data ", 60, cmd="backend_wait_serial", json_cmd_token="token") == {
+        "matched": 1,
+        "string": "Test data ",
+    }
     term.save_snapshot("snap2")
     assert term.get_snapshot("snap2", "buffer") == "foo"
     assert term.get_snapshot("snap2", "activated") is True

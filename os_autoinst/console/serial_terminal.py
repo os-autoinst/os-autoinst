@@ -150,6 +150,7 @@ class SerialScreen:
         record_output: bool = False,
         exclude_match: bool = False,
         no_regex: bool = False,
+        **_ignored: object,
     ) -> dict[str, object] | str:
         """Monitor the serial console for a character sequence matching pattern."""
         buflen = buffer_size or SOCKET_READ_BUFFER_SIZE
