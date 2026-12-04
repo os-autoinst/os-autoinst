@@ -8,6 +8,8 @@ import re
 import time
 from pathlib import Path
 
+from os_autoinst.regex import to_python
+
 
 class SerialBackend:
     """Read and wait on the serial capture file."""
@@ -60,7 +62,7 @@ class SerialBackend:
                         matched = True
                         break
                 else:
-                    found = re.search(pattern, collected)
+                    found = re.search(to_python(pattern), collected)
                     if found:
                         current_offset += found.end()
                         collected = collected[: found.end()]

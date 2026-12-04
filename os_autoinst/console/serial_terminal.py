@@ -9,6 +9,7 @@ import time
 
 from os_autoinst import log
 from os_autoinst.backend.errors import BackendError
+from os_autoinst.regex import to_python
 
 SOCKET_READ_BUFFER_SIZE = 4096
 LIBSSH2_ERROR_EAGAIN = -37
@@ -134,7 +135,9 @@ class SerialScreen:
             return None
 
         re_pattern = (
-            re.compile("|".join(f"({p})" for p in pattern)) if isinstance(pattern, list) else re.compile(pattern)
+            re.compile("|".join(f"({to_python(p)})" for p in pattern))
+            if isinstance(pattern, list)
+            else re.compile(to_python(pattern))
         )
         m = re_pattern.search(rbuf)
         if m:

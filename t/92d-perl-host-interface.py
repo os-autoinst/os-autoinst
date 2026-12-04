@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # ruff: file-ignore[unused-lambda-argument, pytest-composite-assertion, undocumented-public-class, undocumented-public-method, undocumented-public-init]
 
+import re
 import textwrap
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -9,6 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from os_autoinst import autotest, perl_host
+from os_autoinst.regex import to_python
 
 INTERFACE_PM = textwrap.dedent(
     """
@@ -207,3 +209,6 @@ def test_regular_expressions_cross_the_host_as_patterns(monkeypatch: pytest.Monk
         host.close()
     patterns = [payload.get("regexp") for payload in seen if isinstance(payload, dict) and "regexp" in payload]
     assert any(isinstance(pattern, str) and "login" in pattern for pattern in patterns)
+    for pattern in patterns:
+        if isinstance(pattern, str) and "login" in pattern:
+            assert re.compile(to_python(pattern)).search("localhost login: ")
