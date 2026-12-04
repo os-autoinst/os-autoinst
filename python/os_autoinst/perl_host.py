@@ -44,7 +44,7 @@ RUNNER = textwrap.dedent(
       check_typing_cmd buffer_size no_regex record_output record_command capture_name
       internal_marker marker_pattern hold_duration button clicktime dclick mousehide point_id
       stilltime interval allow_regex name run_args reload_needles result resultname
-      terminate_with fail_message die retry delay);
+      terminate_with fail_message die retry delay force_status);
 
     sub _split_args (@args) {
         my $count = scalar @args;
@@ -350,6 +350,11 @@ class PerlHost:
             return self._object_call(module, args)
         mod = importlib.import_module(f"os_autoinst.{target}")
         fn: Callable[..., object] | None = getattr(mod, func, None)
+        if not callable(fn) and module == "basetest":
+            from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+
+            current = autotest.get_current_test()
+            fn = getattr(current, func, None) if current is not None else None
         if not callable(fn):
             msg = f"Undefined subroutine &{module}::{func} called"
             raise RuntimeError(msg)  # ruff: ignore[type-check-without-type-error]

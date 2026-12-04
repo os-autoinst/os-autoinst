@@ -279,6 +279,38 @@ def test_basetest_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     t_clean.save_test_result()
 
 
+def test_basetest_extra_results_and_sound_image(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    t = basetest.BaseTest("extra")
+    t.script = "tests/extra.pm"
+    t.register_extra_test_results([{"name": "kept"}, {"name": "defaulted", "script": "unk"}])
+    t.register_extra_test_results([{"name": "explicit", "script": "given.pm"}])
+    assert t.extra_test_results == [
+        {"name": "kept", "script": "tests/extra.pm"},
+        {"name": "defaulted", "script": "tests/extra.pm"},
+        {"name": "explicit", "script": "given.pm"},
+    ]
+
+    monkeypatch.setattr(autotest, "get_current_test", lambda: t)
+    assert basetest.details() is t.details
+    assert basetest.total_result_count() == basetest.get_total_result_count()
+    assert basetest.execution_time(1.0) > 0
+
+    img = MagicMock()
+    monkeypatch.setattr(basetest.core.Image, "read", lambda _path: img)
+    found = {
+        "needle": {"name": "sound", "file": "sound.json"},
+        "area": [{"x": 1, "y": 2, "w": 3, "h": 4, "result": "ok", "similarity": 0.9}],
+        "error": None,
+    }
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: {"found": found, "candidates": []})
+    assert t.verify_sound_image("audio.wav", "sound") is found
+    assert t.details[-1]["needle"] == "sound"
+
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: {"candidates": [found]})
+    assert t.verify_sound_image("audio.wav", "sound", check=True) is None
+    assert t.verify_sound_image("audio.wav", "sound") is None
+
+
 def test_basetest_serial_failures(monkeypatch: pytest.MonkeyPatch) -> None:
     t_clean = basetest.BaseTest("clean_serial")
     vars.set_var("BACKEND", "qemu")

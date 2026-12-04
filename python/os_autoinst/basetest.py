@@ -1,6 +1,22 @@
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Base test module lifecycle and results management matching basetest.pm."""
+"""Base test module lifecycle and results management matching basetest.pm.
+
+The Perl host executes distribution test modules that inherit from the generated
+``basetest`` package. The generated forwarder strips the Perl invocant and sends
+every call here, where the active test module owns the state.
+
+Two directions meet in this module:
+
+* Python drives a Perl module through ``autotest``: ``runtest`` calls ``start``,
+  ``run``, the hooks, ``save_test_result`` and ``done`` on the Python proxy.
+* Perl calls back into Python for the shared API: ``result``, the record helpers,
+  screenshots, serial access, extra-result bookkeeping and sound matching.
+
+``BASETEST_METHODS`` in :mod:`os_autoinst.perl_forwarders` lists only the second
+group. The lifecycle callbacks stay on the Python side because forwarding them
+would send a request back into the Perl host that is already waiting for it.
+"""
 
 from __future__ import annotations
 
@@ -31,6 +47,24 @@ _serial_file_pos: int = 0
 def get_total_result_count() -> int:
     """Return total number of results created across all test modules."""
     return _total_result_count
+
+
+def total_result_count() -> int:
+    """Return total number of results created across all test modules."""
+    return _total_result_count
+
+
+def details() -> list[dict[str, object]]:
+    """Return the recorded result details of the active test module."""
+    from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+
+    current = autotest.get_current_test()
+    return current.details if current else []
+
+
+def execution_time(now: float) -> float:
+    """Return seconds elapsed since the given start timestamp."""
+    return time.time() - now
 
 
 def reset_total_result_count() -> None:
@@ -117,6 +151,7 @@ class BaseTest:
         self.class_name = self.__class__.__name__
         self.name = self.class_name
         self.fullname: str | None = None
+        self.script: str | None = None
         self.category = category
         self.lastscreenshot: object = None
         self.details: list[dict[str, object]] = []
@@ -258,6 +293,15 @@ class BaseTest:
             self.test_count -= 1
         return self.details.pop() if self.details else None
 
+    def register_extra_test_results(self, tests: list[dict[str, object]]) -> None:
+        """Append externally produced test results with the module script as default."""
+        self.extra_test_results = self.extra_test_results or []
+        for test in tests:
+            script = test.get("script")
+            if script is None or script == "unk":
+                test["script"] = self.script
+            self.extra_test_results.append(test)
+
     def result(self, new_result: str | None = None) -> str:
         """Get or set overall test outcome."""
         if new_result:
@@ -392,6 +436,32 @@ class BaseTest:
         self.wav_fn = None
         return res
 
+    def verify_sound_image(
+        self,
+        imgpath: str,
+        mustmatch: str,
+        check: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument,boolean-default-value-positional-argument]
+    ) -> dict[str, object] | None:
+        """Match a captured audio image against a needle and record the outcome."""
+        from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+
+        response = autotest.query_isotovideo("backend_verify_image", {"imgpath": imgpath, "mustmatch": mustmatch})
+        rsp = response if isinstance(response, dict) else {}
+        img = core.Image.read(imgpath)
+        found = rsp.get("found")
+        if isinstance(found, dict):
+            self.record_screenmatch(img, found, [mustmatch], rsp.get("candidates"))  # type: ignore[arg-type]
+            log.fctres(f"found {mustmatch}")
+            return found
+        log.fctres(f"failed to find {mustmatch}")
+        candidates = rsp.get("candidates")
+        needles = candidates if isinstance(candidates, list) else None
+        if check:
+            self.record_screenfail(img=img, needles=needles, tags=[mustmatch], result="unk")
+        else:
+            self.record_screenfail(img=img, needles=needles, tags=[mustmatch], result="fail", overall="fail")
+        return None
+
     def start(self) -> None:
         """Mark module running and set as current test in autotest."""
         self.running = 1
@@ -428,7 +498,7 @@ class BaseTest:
     def compute_test_execution_time(self) -> None:
         """Compute runtime duration in seconds."""
         if self.test_start_time > 0:
-            self.execution_time = time.time() - self.test_start_time
+            self.execution_time = execution_time(self.test_start_time)
         else:
             self.execution_time = 0.0
         log.diag(f"finished {self.name} {self.category} (runtime: {int(self.execution_time)} s)")

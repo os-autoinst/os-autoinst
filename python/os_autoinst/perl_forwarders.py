@@ -21,6 +21,38 @@ DISTRIBUTION_METHODS = tuple(
 
 DISTRIBUTION_CALLS = tuple(name for name in DISTRIBUTION_METHODS if name != DISTRIBUTION_GUARD)
 
+BASETEST_METHODS = (
+    "capture_filename",
+    "compute_test_execution_time",
+    "details",
+    "done",
+    "execution_time",
+    "fail_if_running",
+    "get_new_serial_output",
+    "next_resultname",
+    "parse_serial_output_qemu",
+    "record_resultfile",
+    "record_screenfail",
+    "record_screenmatch",
+    "record_serialresult",
+    "record_soft_failure_result",
+    "record_testresult",
+    "register_extra_test_results",
+    "remove_last_result",
+    "result",
+    "run_post_fail",
+    "save_test_result",
+    "search_for_expected_serial_failures",
+    "skip_if_not_running",
+    "start",
+    "stop_audiocapture",
+    "take_screenshot",
+    "timeout_screenshot",
+    "total_result_count",
+    "verify_sound_image",
+    "write_resultfile",
+)
+
 TESTAPI_EXPORTS = (
     "get_realname",
     "set_realname",
@@ -396,6 +428,7 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
     "lockapi": ModuleSpec(exports=LOCKAPI_EXPORTS),
     "mmapi": ModuleSpec(exports=MMAPI_EXPORTS),
     "basetest": ModuleSpec(
+        methods=BASETEST_METHODS,
         import_prelude=(
             "    strict->import;\n    warnings->import;\n    warnings->unimport('experimental::signatures');\n"
         ),
