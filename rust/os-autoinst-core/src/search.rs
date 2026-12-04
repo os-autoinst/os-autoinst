@@ -403,16 +403,38 @@ pub fn search(
     let needle_width = needle.width as i64;
     let needle_height = needle.height as i64;
     let (x, y, width, height) = (roi.x, roi.y, roi.width, roi.height);
-    if x < 0 || y < 0 || y + height > scene_height || x + width > scene_width {
+    let Some(right) = x.checked_add(width) else {
+        return Err(SearchError::OutOfRange);
+    };
+    let Some(bottom) = y.checked_add(height) else {
+        return Err(SearchError::OutOfRange);
+    };
+    if x < 0
+        || y < 0
+        || width <= 0
+        || height <= 0
+        || right > scene_width
+        || bottom > scene_height
+        || right > needle_width
+        || bottom > needle_height
+    {
         return Err(SearchError::OutOfRange);
     }
 
     let scaled_x = x * scene_width / needle_width;
     let scaled_y = y * scene_height / needle_height;
-    let area_x = (scaled_x - margin).max(0);
-    let area_y = (scaled_y - margin).max(0);
-    let area_width = (scaled_x + width + margin).min(scene_width) - area_x;
-    let area_height = (scaled_y + height + margin).min(scene_height) - area_y;
+    let area_x = scaled_x.saturating_sub(margin).max(0);
+    let area_y = scaled_y.saturating_sub(margin).max(0);
+    let area_width = scaled_x
+        .saturating_add(width)
+        .saturating_add(margin)
+        .min(scene_width)
+        - area_x;
+    let area_height = scaled_y
+        .saturating_add(height)
+        .saturating_add(margin)
+        .min(scene_height)
+        - area_y;
 
     scene.prep(Rect::new(area_x, area_y, area_width, area_height));
     needle.prep(Rect::new(x, y, width, height));
@@ -523,6 +545,26 @@ fn distance(origin: (i64, i64), point: (i64, i64)) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_an_invalid_roi_on_a_real_screenshot_instead_of_panicking() {
+        let fixture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../t/data/059-bootloader-net-source/"
+        );
+        let mut scene = Image::read(format!("{fixture}o3-6384325-bootloader-9.png")).unwrap();
+        let mut needle =
+            Image::read(format!("{fixture}inst-instsourcedialog-http-20191213.png")).unwrap();
+        for (width, height) in [(-100, -100), (-1, 189), (333, -1), (0, 189), (333, 0)] {
+            let result = search(
+                &mut scene,
+                &mut needle,
+                Rect::new(233, 145, width, height),
+                20,
+            );
+            assert_eq!(result, Err(SearchError::OutOfRange), "roi {width}x{height}");
+        }
+    }
 
     fn speckle(width: usize, height: usize, salt: usize) -> Vec<u8> {
         (0..width * height * CHANNELS)

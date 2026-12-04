@@ -117,6 +117,8 @@ def test_search_matches_the_corpus() -> None:
             assert found == core.Match(*expected)
         assert scene.search(needle, core.Rect(-1, 0, 50, 50), 10) == core.Match(0, 0, 0.0)
         assert scene.search(needle, core.Rect(0, 600, 50, 50), 10) == core.Match(0, 0, 0.0)
+        assert scene.search(needle, core.Rect(10, 10, -20, -20), 10) == core.Match(0, 0, 0.0)
+        assert scene.search(needle, core.Rect(10, 10, 0, 0), 10) == core.Match(0, 0, 0.0)
 
 
 def test_search_rejects_empty_images() -> None:
