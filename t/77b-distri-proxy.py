@@ -56,6 +56,10 @@ PROXY_MAIN_PM = textwrap.dedent(
     die "script_output did not return the Python value: $output" unless $output eq 'fake-output';
     $testapi::distri->set_pretty_serial_marker(0);
     die 'get_pretty_serial_marker is not the Python value' unless $testapi::distri->get_pretty_serial_marker == 0;
+    my $guard = $testapi::distri->pretty_serial_marker_guard(1);
+    die 'guard did not forward the override' unless $testapi::distri->get_pretty_serial_marker == 1;
+    undef $guard;
+    die 'guard did not restore the marker' unless $testapi::distri->get_pretty_serial_marker == 0;
 
     $testapi::distri->{serial_term_prompt} = '> ';
     die 'hash fields are not the distribution fields' unless $first->{serial_term_prompt} eq '> ';
@@ -207,6 +211,8 @@ def test_set_distribution_assigns_a_forwarding_proxy(tmp_path: Path, monkeypatch
         ("init", ()),
         ("set_expected_serial_failures", ([{"test": "boot", "type": "soft"}],)),
         ("script_output", ("uname -r",)),
+        ("set_pretty_serial_marker", (0,)),
+        ("set_pretty_serial_marker", (1,)),
         ("set_pretty_serial_marker", (0,)),
     ]
 
