@@ -49,6 +49,7 @@ def type_string(  # ruff: ignore[too-many-arguments,too-many-positional-argument
     similarity_level: float | None = None,
     secret: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument,boolean-default-value-positional-argument]
     lf: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument,boolean-default-value-positional-argument]
+    terminate_with: str | None = None,
 ) -> None:
     """Type string characters into SUT console, masking secrets in the log."""
     from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
@@ -70,7 +71,10 @@ def type_string(  # ruff: ignore[too-many-arguments,too-many-positional-argument
         similarity_level or 47,
         masked=[text] if secret else None,
     )
-    autotest.query_isotovideo("backend_type_string", {"text": text, "max_interval": interval})
+    payload: dict[str, object] = {"text": text, "max_interval": interval}
+    if terminate_with:
+        payload["terminate_with"] = terminate_with
+    autotest.query_isotovideo("backend_type_string", payload)
     if wait_screen_change or wait_still_screen:
         from os_autoinst import testapi_screen  # ruff: ignore[import-outside-top-level]
 
@@ -91,23 +95,30 @@ def enter_cmd(cmd_str: str, max_interval: int | None = None, **kwargs: object) -
     type_string(cmd_str, max_interval=max_interval, lf=True, **kwargs)  # type: ignore[arg-type]
 
 
-def wait_serial(regexp: object = None, *_args: object, **kwargs: object) -> object:
+def wait_serial(regexp: object = None, *args: object, **kwargs: object) -> object:
     """Wait for serial console output matching regular expression."""
     from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
 
+    options = dict(kwargs)
+    positional = list(args)
+    if positional and "timeout" not in options:
+        options["timeout"] = positional.pop(0)
+    if positional and "expect_not_found" not in options:
+        options["expect_not_found"] = positional.pop(0)
+    timeout = options.get("timeout")
     payload: dict[str, object] = {
         "regexp": str(regexp) if regexp else "",
-        "timeout": kwargs.get("timeout", DEFAULT_SERIAL_TIMEOUT),
+        "timeout": timeout if timeout is not None else DEFAULT_SERIAL_TIMEOUT,
     }
-    for k in ("no_regex", "quiet", "record_output", "buffer_size"):
-        if k in kwargs:
-            payload[k] = kwargs[k]
+    for k in ("no_regex", "quiet", "record_output", "buffer_size", "record_command"):
+        if k in options:
+            payload[k] = options[k]
     rsp = autotest.query_isotovideo("backend_wait_serial", payload)
     if isinstance(rsp, dict) and rsp.get("matched"):
         string = str(rsp.get("string", ""))
         cur = autotest.get_current_test()
         if cur:
-            cur.record_serialresult(str(regexp), "ok", string, **kwargs)
+            cur.record_serialresult(str(regexp), "ok", string, **options)
         log.fctres(f"{regexp}: ok")
         return string
     return None

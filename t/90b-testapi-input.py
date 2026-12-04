@@ -40,6 +40,9 @@ def test_input_payloads_and_secret_masking(tmp_path: Path, monkeypatch: pytest.M
     testapi.type_string("hello", max_interval=50)
     assert calls[-1] == ("backend_type_string", {"text": "hello", "max_interval": 50})
 
+    testapi.type_string("", terminate_with="ETX")
+    assert calls[-1] == ("backend_type_string", {"text": "", "max_interval": 250, "terminate_with": "ETX"})
+
     testapi.enter_cmd("ls")
     assert calls[-1] == ("backend_type_string", {"text": "ls\n", "max_interval": 250})
 
@@ -76,6 +79,22 @@ def test_serial_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: {"matched": 1, "string": "out"})
     monkeypatch.setattr(autotest, "get_current_test", lambda: None)
     assert testapi.wait_serial("out", no_regex=1, quiet=1, record_output=1, buffer_size=10) == "out"
+
+
+def test_serial_wait_positional_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[Any, Any]] = []
+    monkeypatch.setattr(
+        autotest,
+        "query_isotovideo",
+        lambda cmd, payload=None: calls.append((cmd, payload)) or {"matched": 1, "string": "ok"},
+    )
+    monkeypatch.setattr(autotest, "get_current_test", lambda: None)
+
+    assert testapi.wait_serial("prompt", 240) == "ok"
+    assert calls[-1] == ("backend_wait_serial", {"regexp": "prompt", "timeout": 240})
+
+    testapi.wait_serial("prompt", None, 0, no_regex=1)
+    assert calls[-1][1] == {"regexp": "prompt", "timeout": 90, "no_regex": 1}
 
 
 def test_audio(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -289,7 +289,10 @@ class Distribution:
         """Run command and assert exit code 0."""
         ret = self.script_run(cmd, *args, **kwargs)
         if ret is None or ret != 0:
+            detail = kwargs.get("fail_message") or (args[1] if len(args) > 1 else "")
             msg = f"command '{cmd}' failed with exit code {ret}"
+            if detail:
+                msg = f"{msg}: {detail}"
             raise RuntimeError(msg)
         return ret
 
@@ -331,10 +334,13 @@ class Distribution:
             raise RuntimeError(msg)
         return match.group(1)
 
-    def script_output(self, script: str, *_args: object, **kwargs: object) -> str:
+    def script_output(self, script: str, *args: object, **kwargs: object) -> str:
         """Run script on target and return its stdout output string."""
         from os_autoinst import testapi  # ruff: ignore[import-outside-top-level]
 
+        timeout = kwargs.get("timeout")
+        if timeout is None and args and isinstance(args[0], (int, float)):
+            timeout = args[0]
         marker = testapi.hashed_string(f"SO{script}")
         script_path = f"/tmp/script{marker}.sh"  # ruff: ignore[hardcoded-temp-file]
 
@@ -367,6 +373,7 @@ class Distribution:
         pattern = rf"SCRIPT_FINISHED{marker}-(\d+)-"
         out_raw = testapi.wait_serial(
             pattern,
+            timeout=timeout,
             capture_name="Exit code",
             record_output=1,
             quiet=kwargs.get("quiet"),

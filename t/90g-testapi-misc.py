@@ -39,9 +39,22 @@ def test_records(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cur.record_soft_failure_result.call_count == 2
     testapi.record_info("Info Title", "info body")
     assert cur.record_resultfile.call_args.args == ("Info Title", "info body")
-    assert cur.record_resultfile.call_args.kwargs["result"] == "ok"
+    assert cur.record_resultfile.call_args.kwargs == {"result": "ok", "resultname": None}
+
+    testapi.record_info("Legacy", "legacy body", "result", "fail")
+    assert cur.record_resultfile.call_args.args == ("Legacy", "legacy body")
+    assert cur.record_resultfile.call_args.kwargs == {"result": "fail", "resultname": None}
+
+    testapi.record_info("Pairs", "pair body", [("result", "softfail"), ("resultname", "custom")])
+    assert cur.record_resultfile.call_args.kwargs == {"result": "softfail", "resultname": "custom"}
+
+    testapi.record_info("Hash", "hash body", {"result": "fail", "resultname": "hashname"})
+    assert cur.record_resultfile.call_args.kwargs == {"result": "fail", "resultname": "hashname"}
+
     with pytest.raises(RuntimeError, match="unsupported"):
         testapi.record_info("Bad", "body", result="broken")
+    with pytest.raises(TypeError, match="name/value pairs"):
+        testapi.record_info("Bad", "body", "result")
 
     monkeypatch.setattr(autotest, "get_current_test", lambda: None)
     testapi.record_soft_failure("no current test")

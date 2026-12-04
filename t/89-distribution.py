@@ -223,6 +223,10 @@ def test_assert_script_run_and_sudo(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(RuntimeError, match="failed with exit code 1"):
         d.assert_script_run("echo fail")
+    with pytest.raises(RuntimeError, match="failed with exit code 1: named detail"):
+        d.assert_script_run("echo fail", fail_message="named detail")
+    with pytest.raises(RuntimeError, match="failed with exit code 1: positional detail"):
+        d.assert_script_run("echo fail", 10, "positional detail")
 
 
 def test_background_script_run(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -253,9 +257,15 @@ def test_script_output(monkeypatch: pytest.MonkeyPatch) -> None:
     vars.set_var("OFFLINE_SUT", 1)
 
     raw_output = "OUTTOK\nhello world\nSCRIPT_FINISHEDOUTTOK-0-"
-    monkeypatch.setattr(testapi, "wait_serial", lambda *args, **kwargs: raw_output)
+    waits: list[dict[str, object]] = []
+    monkeypatch.setattr(testapi, "wait_serial", lambda *args, **kwargs: waits.append(kwargs) or raw_output)
     out = d.script_output("echo hello world")
     assert out == "hello world"
+
+    d.script_output("echo positional", 300)
+    assert waits[-1]["timeout"] == 300
+    d.script_output("echo keyword", timeout=42)
+    assert waits[-1]["timeout"] == 42
 
     monkeypatch.setattr(testapi, "is_serial_terminal", lambda: True)
     assert d.script_output("echo hello world") == "hello world"

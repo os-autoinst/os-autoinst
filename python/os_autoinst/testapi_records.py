@@ -9,6 +9,8 @@ from pathlib import Path
 from os_autoinst import autotest, log
 from os_autoinst import vars as autoinst_vars
 
+OPTION_PAIR_LENGTH = 2
+
 
 def record_soft_failure(reason: str | None = None) -> None:
     """Record soft failure in active test module."""
@@ -26,16 +28,41 @@ def force_soft_failure(reason: str | None = None) -> None:
         cur.record_soft_failure_result(reason, force_status=True)
 
 
-def record_info(title: str, text: str | None = None, result: str | None = None) -> None:
+def _record_info_options(args: tuple[object, ...], kwargs: dict[str, object]) -> dict[str, object]:
+    """Merge the keyword and legacy name/value forms accepted by testapi.pm."""
+    options = dict(kwargs)
+    values = list(args)
+    if len(values) == 1 and isinstance(values[0], dict):
+        options = {**values[0], **options}
+    elif len(values) == 1 and isinstance(values[0], (list, tuple)):
+        pairs = values[0]
+        if pairs and all(isinstance(pair, (list, tuple)) and len(pair) == OPTION_PAIR_LENGTH for pair in pairs):
+            options = {**dict(pairs), **options}
+        else:
+            options = _record_info_options(tuple(pairs), options)
+    else:
+        if len(values) % 2:
+            msg = "record_info expects name/value pairs after the output"
+            raise TypeError(msg)
+        options = {**dict(zip(values[0::2], values[1::2], strict=True)), **options}
+    return options
+
+
+def record_info(title: str, text: str | None = None, *args: object, **kwargs: object) -> None:
     """Record informational result file in active test module."""
-    status = result or "ok"
+    options = _record_info_options(args, kwargs)
+    status = options.pop("result", None) or "ok"
     if status not in {"ok", "fail", "softfail"}:
         msg = f"unsupported $result '{status}'"
         raise RuntimeError(msg)
-    log.log_call("title", title, "output", text or "", "result", status)
+    resultname = options.pop("resultname", None)
+    logged: list[object] = ["title", title, "output", text or "", "result", status]
+    if resultname is not None:
+        logged.extend(["resultname", resultname])
+    log.log_call(*logged)
     cur = autotest.get_current_test()
     if cur:
-        cur.record_resultfile(title, text or "", result=status)
+        cur.record_resultfile(title, text or "", result=status, resultname=resultname)
 
 
 def become_root() -> None:

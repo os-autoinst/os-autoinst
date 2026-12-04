@@ -47,6 +47,21 @@ MAIN_PM = textwrap.dedent(
     """
 ).lstrip()
 
+RECORDS_PM = textwrap.dedent(
+    """
+    package records;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub run ($self, $run_args = undef) {
+        testapi::record_info('isosize', 'check if actual iso size 421527552 fits 737280000: ok', 'result', 'ok');
+        testapi::record_info('named', 'detail', result => 'softfail', resultname => 'custom');
+        return {result => 'ok'};
+    }
+    1;
+    """
+).lstrip()
+
 DIRECT_SCALAR_PM = textwrap.dedent(
     """
     package credential;
@@ -246,6 +261,27 @@ def test_main_pm_loadtest_and_run_over_rpc(tmp_path: Path) -> None:
     assert host.process is None
     assert host.forwarder_dir is None
     host.close()
+
+
+def test_record_info_distro_shapes_reach_the_python_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    class_dir = tmp_path / "tests"
+    class_dir.mkdir()
+    (class_dir / "records.pm").write_text(RECORDS_PM, encoding="utf-8")
+    current = MagicMock()
+    monkeypatch.setattr(autotest, "get_current_test", lambda: current)
+
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.run_module("records", None, "tests/records.pm")["status"] == "ok"
+    finally:
+        host.close()
+
+    calls = current.record_resultfile.call_args_list
+    assert calls[0].args == ("isosize", "check if actual iso size 421527552 fits 737280000: ok")
+    assert calls[0].kwargs == {"result": "ok", "resultname": None}
+    assert calls[1].args == ("named", "detail")
+    assert calls[1].kwargs == {"result": "softfail", "resultname": "custom"}
 
 
 def test_perl_package_scalars_reach_the_python_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -43,7 +43,8 @@ RUNNER = textwrap.dedent(
       lf failok log_name public nocheck quiet output type_command proceed_on_failure check
       check_typing_cmd buffer_size no_regex record_output record_command capture_name
       internal_marker marker_pattern hold_duration button clicktime dclick mousehide point_id
-      stilltime interval allow_regex name run_args reload_needles);
+      stilltime interval allow_regex name run_args reload_needles result resultname
+      terminate_with fail_message die retry delay);
 
     sub _split_args (@args) {
         my $count = scalar @args;
