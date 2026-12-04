@@ -9,7 +9,7 @@ import re
 from typing import TYPE_CHECKING
 
 from os_autoinst import impl_switch
-from os_autoinst.backend.errors import ERR_NO_CONSOLE, BackendError, LegacyConsoleError
+from os_autoinst.backend.errors import ERR_NO_CONSOLE, BackendError
 from os_autoinst.console.ipmi_sol import IpmiSol
 from os_autoinst.console.local_xvnc import LocalXvnc
 from os_autoinst.console.network_console import NetworkConsole
@@ -30,66 +30,8 @@ if TYPE_CHECKING:
     from os_autoinst.backend.base import Backend
     from os_autoinst.console.base import Console
 
-ERR_UNKNOWN_CLASS = "console class '{class_name}' for console '{name}' is not registered"
-ERR_LEGACY = "console '{name}' is still served by the legacy implementation"
+ERR_UNKNOWN_CONSOLE = "unknown console '{name}': console class '{class_name}' has no Python implementation"
 CONSOLE_IMPL_PREFIX = "OS_AUTOINST_IMPL_CONSOLE_"
-_SVIRT_CONSOLE_CLASSES = {
-    "consoles::sshVirtsh",
-    "consoles::sshVirtshSUT",
-    "ssh-virtsh",
-    "ssh-virtsh-serial",
-}
-_IPMI_CONSOLE_CLASSES = {
-    "consoles::ipmiSol",
-    "ipmi-sol",
-}
-_IPMI_XTERM_CONSOLE_CLASSES = {
-    "consoles::sshXtermIPMI",
-    "ipmi-xterm",
-}
-_SSH_SERIAL_CONSOLE_CLASSES = {
-    "consoles::sshSerial",
-    "ssh-serial",
-}
-_SSH_XTERM_CONSOLE_CLASSES = {
-    "consoles::sshXtermVt",
-    "ssh-xterm",
-}
-_SSH_IUCVCONN_CONSOLE_CLASSES = {
-    "consoles::sshIucvconn",
-    "ssh-iucvconn",
-}
-_SSH_X3270_CONSOLE_CLASSES = {
-    "consoles::sshX3270",
-    "ssh-x3270",
-}
-_TTY_CONSOLE_CLASSES = {
-    "consoles::ttyConsole",
-    "tty-console",
-}
-_NETWORK_CONSOLE_CLASSES = {
-    "consoles::network_console",
-    "network_console",
-}
-_VNC_CONSOLE_CLASSES = {
-    "consoles::vnc_base",
-    "vnc-base",
-    "consoles::VNC",
-    "VNC",
-    "consoles::localXvnc",
-    "localXvnc",
-    "local-Xvnc",
-}
-_UNIVERSAL_CONSOLE_CLASSES = _TTY_CONSOLE_CLASSES | _NETWORK_CONSOLE_CLASSES
-_PYTHON_CONSOLE_CLASSES = {
-    "qemu": _VNC_CONSOLE_CLASSES | _SSH_IUCVCONN_CONSOLE_CLASSES,
-    "svirt": _SVIRT_CONSOLE_CLASSES,
-    "ipmi": _IPMI_CONSOLE_CLASSES | _IPMI_XTERM_CONSOLE_CLASSES,
-    "vagrant": _SSH_SERIAL_CONSOLE_CLASSES,
-    "spvm": _SSH_XTERM_CONSOLE_CLASSES,
-    "pvm_hmc": _SSH_XTERM_CONSOLE_CLASSES,
-    "s390x": _SSH_IUCVCONN_CONSOLE_CLASSES | _SSH_X3270_CONSOLE_CLASSES,
-}
 
 _CLASSES: dict[str, type[Console]] = {
     "consoles::serial_screen": SerialScreen,
@@ -124,6 +66,7 @@ _CLASSES: dict[str, type[Console]] = {
     "network_console": NetworkConsole,
     "consoles::virtio_terminal": VirtioTerminal,
     "virtio_terminal": VirtioTerminal,
+    "virtio-terminal": VirtioTerminal,
     "consoles::s3270": S3270,
     "s3270": S3270,
 }
@@ -168,19 +111,12 @@ class ConsoleRegistry:
         return list(self._config)
 
     def implementation(self, name: str) -> str:
-        """Return the selected implementation for one console, defaulting to python."""
+        """Return whether one console resolves to a registered Python implementation."""
         override = self._env.get(f"{CONSOLE_IMPL_PREFIX}{_env_suffix(name)}")
         if override:
             return impl_switch.current(f"{CONSOLE_IMPL_PREFIX}{_env_suffix(name)}", override, "python")
-        backend_impl = (
-            self._env.get("OS_AUTOINST_IMPL_BACKEND") or self._variables.get("OS_AUTOINST_IMPL_BACKEND") or "python"
-        )
-        backend = str(self._variables.get("BACKEND", "")).lower()
-        if backend_impl == "python":
-            class_name = self._config.get(name, {}).get("class", "")
-            if class_name in _PYTHON_CONSOLE_CLASSES.get(backend, set()) or class_name in _UNIVERSAL_CONSOLE_CLASSES:
-                return "python"
-        return "legacy"
+        class_name = self._config.get(name, {}).get("class", "")
+        return "python" if class_name in self._classes else "legacy"
 
     def attach(self, backend: Backend) -> None:
         """Bind the registry and every existing console to a backend."""
@@ -211,12 +147,10 @@ class ConsoleRegistry:
             return existing
         if name not in self._config:
             raise BackendError(ERR_NO_CONSOLE.format(name=name))
-        if self.implementation(name) != "python":
-            raise LegacyConsoleError(ERR_LEGACY.format(name=name))
         class_name = self._config[name].get("class", "")
         console_class = self._classes.get(class_name)
         if console_class is None:
-            raise BackendError(ERR_UNKNOWN_CLASS.format(class_name=class_name, name=name))
+            raise BackendError(ERR_UNKNOWN_CONSOLE.format(class_name=class_name, name=name))
         console = console_class(
             name,
             dict(self._config[name].get("args", {})),

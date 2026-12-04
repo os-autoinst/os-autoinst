@@ -5,10 +5,12 @@
 import os
 
 import pytest
-from os_autoinst.backend.errors import LegacyConsoleError
+from os_autoinst.backend.errors import BackendError
 from os_autoinst.backend.qemu import QemuBackend
 from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.console.serial_screen import SerialScreen
+from os_autoinst.console.virtio_terminal import VirtioTerminal
+from os_autoinst.console.vnc_base import VncBase
 
 
 def test_serial_screen_console(tmp_path):
@@ -67,32 +69,14 @@ def test_console_registry_wiring_for_qemu():
         "video0": {"class": "video_stream", "args": {}},
     })
 
-    # VNC, virtio_terminal, video_stream are not yet in python, so they stay legacy
-    assert registry.implementation("sut") == "legacy"
-    assert registry.implementation("virtio_console") == "legacy"
-    assert registry.implementation("video0") == "legacy"
+    assert registry.implementation("sut") == "python"
+    assert registry.implementation("virtio_console") == "python"
+    assert registry.implementation("video0") == "python"
+    assert isinstance(registry.console("sut"), VncBase)
+    assert isinstance(registry.console("virtio_console"), VirtioTerminal)
+    assert isinstance(registry.console("serial0"), SerialScreen)
 
-    with pytest.raises(LegacyConsoleError, match="still served by the legacy implementation"):
-        registry.console("sut")
-
-    with pytest.raises(LegacyConsoleError, match="still served by the legacy implementation"):
-        registry.console("virtio_console")
-
-    with pytest.raises(LegacyConsoleError, match="still served by the legacy implementation"):
-        registry.console("video0")
-
-    # serial_screen is in the framework and can be instantiated when enabled
-    registry_py = ConsoleRegistry(
-        {
-            "serial0": {"class": "serial_screen", "args": {}},
-            "serial1": {"class": "consoles::serial_screen", "args": {}},
-        },
-        env={
-            "OS_AUTOINST_IMPL_CONSOLE_SERIAL0": "python",
-            "OS_AUTOINST_IMPL_CONSOLE_SERIAL1": "python",
-        },
-    )
-    c0 = registry_py.console("serial0")
-    c1 = registry_py.console("serial1")
-    assert isinstance(c0, SerialScreen)
-    assert isinstance(c1, SerialScreen)
+    unknown = ConsoleRegistry({"bad": {"class": "consoles::missing", "args": {}}})
+    assert unknown.implementation("bad") == "legacy"
+    with pytest.raises(BackendError, match=r"unknown console 'bad'.*no Python implementation"):
+        unknown.console("bad")

@@ -10,7 +10,7 @@ import time
 import pytest
 import video_stream_harness as harness
 from os_autoinst import vars as runtime_vars
-from os_autoinst.backend.errors import LegacyConsoleError
+from os_autoinst.backend.errors import BackendError
 from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.console.video_base import VideoBaseConsole
 from os_autoinst.console.video_stream import DV_TIMINGS_CHECK_INTERVAL, STALL_THRESHOLD, VideoStreamConsole
@@ -305,21 +305,28 @@ def test_screen_and_teardown(tmp_path, monkeypatch):
 
 
 def test_registry_resolution():
-    """Resolve the video consoles from the registry and let the legacy override win."""
+    """Resolve the video consoles from the registry without a feature switch."""
     config = {
         "video-stream": {"class": "consoles::video_stream", "args": {"url": "udp://@:5004"}},
         "video-base": {"class": "consoles::video_base", "args": {}},
     }
-    legacy = ConsoleRegistry(config, env={}, variables={})
-    with pytest.raises(LegacyConsoleError):
-        legacy.console("video-stream")
-    assert legacy.implementation("video-stream") == "legacy"
-
-    env = {"OS_AUTOINST_IMPL_CONSOLE_VIDEO_STREAM": "python", "OS_AUTOINST_IMPL_CONSOLE_VIDEO_BASE": "python"}
-    registry = ConsoleRegistry(config, env=env, variables={"GENERAL_HW_KEYBOARD_URL": "http://127.0.0.1/cmd"})
+    registry = ConsoleRegistry(config, env={}, variables={"GENERAL_HW_KEYBOARD_URL": "http://127.0.0.1/cmd"})
+    assert registry.implementation("video-stream") == "python"
+    assert registry.implementation("video-base") == "python"
     stream = registry.console("video-stream")
     assert isinstance(stream, VideoStreamConsole)
     assert stream.args["url"] == "udp://@:5004"
     base = registry.console("video-base")
     assert isinstance(base, VideoBaseConsole)
     assert base._variable("GENERAL_HW_KEYBOARD_URL") == "http://127.0.0.1/cmd"
+
+    retained = ConsoleRegistry(
+        config,
+        env={"OS_AUTOINST_IMPL_CONSOLE_VIDEO_STREAM": "legacy"},
+        variables={},
+    )
+    assert isinstance(retained.console("video-stream"), VideoStreamConsole)
+
+    unknown = ConsoleRegistry({"unported": {"class": "consoles::unported", "args": {}}})
+    with pytest.raises(BackendError, match="unknown console 'unported'"):
+        unknown.console("unported")

@@ -158,3 +158,5 @@ class VideoBaseConsole(Console):
 
 
 register_console("consoles::video_base", VideoBaseConsole)
+register_console("video_base", VideoBaseConsole)
+register_console("video-base", VideoBaseConsole)

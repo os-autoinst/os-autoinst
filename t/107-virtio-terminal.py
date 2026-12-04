@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 
 import pytest
-from os_autoinst.backend.errors import LegacyConsoleError
 from os_autoinst.console import virtio_terminal
 from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.console.virtio_terminal import VirtioTerminal
@@ -309,11 +308,11 @@ def test_snapshot_and_screen_round_trip(tmp_path, monkeypatch):
     peer.stop()
 
 
-def test_registry_keeps_legacy_by_default_and_honours_the_console_override():
-    config = {"virtio_console": {"class": "virtio_terminal", "args": {}}}
-    assert ConsoleRegistry(config).implementation("virtio_console") == "legacy"
-    with pytest.raises(LegacyConsoleError, match="still served by the legacy implementation"):
-        ConsoleRegistry(config).console("virtio_console")
+@pytest.mark.parametrize("class_name", ["virtio_terminal", "virtio-terminal", "consoles::virtio_terminal"])
+def test_registry_resolves_virtio_terminal_without_a_switch(class_name):
+    config = {"virtio_console": {"class": class_name, "args": {}}}
+    assert ConsoleRegistry(config).implementation("virtio_console") == "python"
+    assert isinstance(ConsoleRegistry(config).console("virtio_console"), VirtioTerminal)
 
-    registry = ConsoleRegistry(config, env={"OS_AUTOINST_IMPL_CONSOLE_VIRTIO_CONSOLE": "python"})
-    assert isinstance(registry.console("virtio_console"), VirtioTerminal)
+    retained = ConsoleRegistry(config, env={"OS_AUTOINST_IMPL_CONSOLE_VIRTIO_CONSOLE": "legacy"})
+    assert isinstance(retained.console("virtio_console"), VirtioTerminal)

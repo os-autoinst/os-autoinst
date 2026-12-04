@@ -347,3 +347,5 @@ class VideoStreamConsole(VideoBaseConsole):
 
 
 register_console("consoles::video_stream", VideoStreamConsole)
+register_console("video_stream", VideoStreamConsole)
+register_console("video-stream", VideoStreamConsole)

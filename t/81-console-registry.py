@@ -4,7 +4,7 @@
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
 from os_autoinst import impl_switch
-from os_autoinst.backend.errors import ERR_NO_CONSOLE, BackendError, LegacyConsoleError
+from os_autoinst.backend.errors import ERR_NO_CONSOLE, BackendError
 from os_autoinst.console.base import Console
 from os_autoinst.console.registry import ConsoleRegistry, console_class, register_console
 
@@ -54,6 +54,46 @@ class NoDisableConsole(WorkingConsole):
 class RetActivateConsole(WorkingConsole):
     def activate(self):
         return "already-active"
+
+
+DISTRIBUTION_CONSOLE_CLASSES = [
+    ("root-virtio-terminal", "virtio-terminal"),
+    ("root-virtio-terminal1", "virtio-terminal"),
+    ("user-virtio-terminal", "virtio-terminal"),
+    ("root-console", "tty-console"),
+    ("install-shell", "tty-console"),
+    ("install-shell2", "tty-console"),
+    ("installation", "tty-console"),
+    ("user-console", "tty-console"),
+    ("log-console", "tty-console"),
+    ("displaymanager", "tty-console"),
+    ("x11", "tty-console"),
+    ("tunnel-console", "tty-console"),
+    ("sut", "vnc-base"),
+    ("x11", "vnc-base"),
+    ("installation", "vnc-base"),
+    ("root-sut-serial", "ssh-virtsh-serial"),
+    ("user-sut-serial", "ssh-virtsh-serial"),
+    ("svirt", "ssh-virtsh"),
+    ("hyperv-intermediary", "ssh-virtsh"),
+    ("root-ssh", "ssh-xterm"),
+    ("root-ssh-virt", "ssh-xterm"),
+    ("root-console", "ssh-xterm"),
+    ("log-console", "ssh-xterm"),
+    ("user-console", "ssh-xterm"),
+    ("install-shell", "ssh-xterm"),
+    ("installation", "ssh-xterm"),
+    ("root-serial-ssh", "ssh-serial"),
+    ("user-serial-ssh", "ssh-serial"),
+    ("iucvconn", "ssh-iucvconn"),
+    ("sol", "ipmi-sol"),
+    ("sol", "ipmi-xterm"),
+    ("x3270", "s3270"),
+    ("powerhmc-ssh", "consoles::sshXtermVt"),
+    ("novalink-ssh", "consoles::sshXtermVt"),
+    ("vagrant-ssh", "ssh-serial"),
+    ("sut", "video-stream"),
+]
 
 
 def test_console_base(monkeypatch):
@@ -123,14 +163,18 @@ def test_registered_console_class_lookup():
     assert console_class("consoles::missing-class") is None
 
 
-def test_registry_lazy_and_errors():
+def test_registry_uses_registered_python_implementations():
     registry = make_registry({})
     assert registry.names() == ["work", "snap"]
-    assert registry.implementation("work") == "legacy"
-    with pytest.raises(LegacyConsoleError, match="legacy"):
-        registry.console("work")
+    assert registry.implementation("work") == "python"
+    assert isinstance(registry.console("work"), WorkingConsole)
     with pytest.raises(BackendError, match=ERR_NO_CONSOLE.format(name="missing")):
         registry.console("missing")
+
+    unknown = ConsoleRegistry({"unported": {"class": "consoles::unported", "args": {}}})
+    assert unknown.implementation("unported") == "legacy"
+    with pytest.raises(BackendError, match=r"unknown console 'unported'.*no Python implementation"):
+        unknown.console("unported")
 
     registry = make_registry({"OS_AUTOINST_IMPL_CONSOLE_WORK": "python"})
     assert registry.implementation("work") == "python"
@@ -139,12 +183,13 @@ def test_registry_lazy_and_errors():
     assert first.args == {"a": 1}
     assert first.backend is None
 
-    registry = ConsoleRegistry(
-        {"bad": {"class": "consoles::missing", "args": {}}},
-        env={"OS_AUTOINST_IMPL_CONSOLE_BAD": "python"},
-    )
-    with pytest.raises(BackendError, match="is not registered"):
-        registry.console("bad")
+
+@pytest.mark.parametrize(("name", "class_name"), DISTRIBUTION_CONSOLE_CLASSES)
+def test_distribution_console_names_resolve_and_select(name, class_name):
+    assert console_class(class_name) is not None
+    registry = ConsoleRegistry({name: {"class": class_name, "args": {}}}, classes={class_name: WorkingConsole})
+    assert registry.implementation(name) == "python"
+    assert registry.select(name) == {"activated": True}
 
 
 def test_registry_attach_and_select():
@@ -273,7 +318,7 @@ def test_svirt_backend_console_wiring(monkeypatch):
     assert reg_override.implementation("svirt") == "python"
     assert messages == [impl_switch.warning_text("OS_AUTOINST_IMPL_CONSOLE_SVIRT")]
 
-    # Non-svirt backend stays legacy
+    # A registered console class resolves to Python regardless of the backend
     reg_qemu = ConsoleRegistry(
         {
             "svirt": {"class": "consoles::sshVirtsh", "args": {}},
@@ -281,7 +326,7 @@ def test_svirt_backend_console_wiring(monkeypatch):
         env={"OS_AUTOINST_IMPL_BACKEND": "python"},
         variables={"BACKEND": "qemu"},
     )
-    assert reg_qemu.implementation("svirt") == "legacy"
+    assert reg_qemu.implementation("svirt") == "python"
 
     # Can instantiate svirt console directly from registered classes
     con = registry.console("svirt")

@@ -78,6 +78,10 @@ def diagnostics(monkeypatch):
     return collected
 
 
+def _vnc_registry():
+    return ConsoleRegistry({}, env={"OS_AUTOINST_IMPL_CONSOLE_SUT": "python"}, classes={"vnc-base": DummyConsole})
+
+
 def test_start_qemu_vde_and_ofw_and_s390x(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     commands = []
@@ -163,17 +167,20 @@ def test_do_start_vm_calls_start_qemu():
     assert called == [True]
 
 
-def test_start_qemu_vnc_legacy_console_and_vde_vlan_zero(tmp_path, monkeypatch):
+def test_start_qemu_vnc_console_and_vde_vlan_zero(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    backend = QemuBackend({
-        "ARCH": "x86_64",
-        "VNC": 1,
-        "NUMDISKS": 1,
-        "NICTYPE": "vde",
-        "NICVLAN": "0",
-        "VDE_USE_SLIRP": 1,
-        "QEMU_APPEND": " -vga none - ",
-    })
+    backend = QemuBackend(
+        {
+            "ARCH": "x86_64",
+            "VNC": 1,
+            "NUMDISKS": 1,
+            "NICTYPE": "vde",
+            "NICVLAN": "0",
+            "VDE_USE_SLIRP": 1,
+            "QEMU_APPEND": " -vga none - ",
+        },
+        registry=_vnc_registry(),
+    )
     monkeypatch.setattr(backend, "_init_qemu_binaries", lambda: ("/usr/bin/qemu", "/usr/bin/qemu-img"))
     monkeypatch.setattr(backend.proc, "init_blockdev_images", lambda: None)
     monkeypatch.setattr(backend.proc, "exec_qemu", lambda cmd: 101)
@@ -189,13 +196,16 @@ def test_start_qemu_vnc_legacy_console_and_vde_vlan_zero(tmp_path, monkeypatch):
 
 def test_start_qemu_tap_and_snapshots_branches(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    backend_tap = QemuBackend({
-        "ARCH": "x86_64",
-        "NICTYPE": "tap",
-        "OVS_DEBUG": 1,
-        "BOOTFROM": "c",
-        "QEMU_VIDEO_DEVICE": "virtio-vga-gl",
-    })
+    backend_tap = QemuBackend(
+        {
+            "ARCH": "x86_64",
+            "NICTYPE": "tap",
+            "OVS_DEBUG": 1,
+            "BOOTFROM": "c",
+            "QEMU_VIDEO_DEVICE": "virtio-vga-gl",
+        },
+        registry=_vnc_registry(),
+    )
     monkeypatch.setattr(backend_tap, "_init_qemu_binaries", lambda: ("/usr/bin/qemu", "/usr/bin/qemu-img"))
     monkeypatch.setattr(backend_tap.proc, "init_blockdev_images", lambda: None)
     captured = []
@@ -218,11 +228,14 @@ def test_start_qemu_tap_and_snapshots_branches(tmp_path, monkeypatch):
     backend_tap.stop_qemu()
     assert [call for call in dbus_calls if call[0] == "unset_vlan"] == [("unset_vlan", ("tap254", 0))]
 
-    backend_tap_nodebug = QemuBackend({
-        "ARCH": "x86_64",
-        "NICTYPE": "tap",
-        "BOOTFROM": "c",
-    })
+    backend_tap_nodebug = QemuBackend(
+        {
+            "ARCH": "x86_64",
+            "NICTYPE": "tap",
+            "BOOTFROM": "c",
+        },
+        registry=_vnc_registry(),
+    )
     monkeypatch.setattr(backend_tap_nodebug, "_init_qemu_binaries", lambda: ("/usr/bin/qemu", "/usr/bin/qemu-img"))
     monkeypatch.setattr(backend_tap_nodebug.proc, "init_blockdev_images", lambda: None)
     monkeypatch.setattr(backend_tap_nodebug.proc, "exec_qemu", lambda cmd: 87)

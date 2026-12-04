@@ -86,6 +86,10 @@ def diagnostics(monkeypatch):
     return collected
 
 
+def _vnc_registry():
+    return ConsoleRegistry({}, env={"OS_AUTOINST_IMPL_CONSOLE_SUT": "python"}, classes={"vnc-base": DummyConsole})
+
+
 def test_backend_new_delegates_to_qemu():
     generic = Backend({})
     assert type(generic) is Backend
@@ -102,13 +106,16 @@ def test_backend_new_delegates_to_qemu():
 
 def test_start_qemu_minimal_execution(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    backend = QemuBackend({
-        "ARCH": "x86_64",
-        "QEMU_NO_KVM": 1,
-        "QEMU_NO_TABLET": 1,
-        "QEMU_NO_FDC_SET": 1,
-        "QEMU_VIRTIO_RNG": 0,
-    })
+    backend = QemuBackend(
+        {
+            "ARCH": "x86_64",
+            "QEMU_NO_KVM": 1,
+            "QEMU_NO_TABLET": 1,
+            "QEMU_NO_FDC_SET": 1,
+            "QEMU_VIRTIO_RNG": 0,
+        },
+        registry=_vnc_registry(),
+    )
 
     fake_qmp = FakeQmp()
     monkeypatch.setattr(backend, "_init_qemu_binaries", lambda: ("/usr/bin/qemu-system-x86_64", "/usr/bin/qemu-img"))
@@ -130,7 +137,10 @@ def test_start_qemu_minimal_execution(tmp_path, monkeypatch):
 
 def test_start_qemu_tolerates_a_missing_chattr(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    backend = QemuBackend({"ARCH": "x86_64", "QEMU_NO_KVM": 1, "QEMU_VIRTIO_RNG": 0})
+    backend = QemuBackend(
+        {"ARCH": "x86_64", "QEMU_NO_KVM": 1, "QEMU_VIRTIO_RNG": 0},
+        registry=_vnc_registry(),
+    )
     monkeypatch.setattr(backend, "_init_qemu_binaries", lambda: ("/usr/bin/qemu-system-x86_64", "/usr/bin/qemu-img"))
     monkeypatch.setattr(backend.proc, "init_blockdev_images", lambda: None)
     monkeypatch.setattr(backend.proc, "exec_qemu", lambda cmdline: 43)

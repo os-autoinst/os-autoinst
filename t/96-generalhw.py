@@ -11,7 +11,7 @@ import pytest
 from backend_helpers import FakeConsole
 from os_autoinst.backend import generalhw as generalhw_module
 from os_autoinst.backend.base import Backend
-from os_autoinst.backend.errors import BackendError, BackendNotImplementedError, LegacyConsoleError
+from os_autoinst.backend.errors import BackendError, BackendNotImplementedError
 from os_autoinst.backend.generalhw import VIDEO_CONSOLE_CLASS, VNC_CONSOLE_CLASS, GeneralhwBackend
 from os_autoinst.console.registry import ConsoleRegistry
 
@@ -366,12 +366,12 @@ def test_relogin_vnc_raises_the_console_error(variables):
         make_backend(variables, registry).relogin_vnc()
 
 
-def test_relogin_vnc_leaves_the_console_to_the_legacy_implementation(variables):
+def test_relogin_vnc_runs_the_registered_console_with_a_retained_legacy_switch(variables):
     variables["OS_AUTOINST_IMPL_CONSOLE_SUT"] = "legacy"
-    registry = ConsoleRegistry({}, env={}, variables=variables)
+    backend = make_backend(variables, make_registry(variables))
 
-    with pytest.raises(LegacyConsoleError, match=CONSOLE):
-        make_backend(variables, registry).relogin_vnc()
+    assert backend.relogin_vnc() is True
+    assert isinstance(backend.console_registry.console(CONSOLE), FakeConsole)
 
 
 def test_reconnect_video_stream_passes_the_console_options(variables):

@@ -8,7 +8,6 @@ import re
 from collections import deque
 
 import pytest
-from os_autoinst.backend.errors import LegacyConsoleError
 from os_autoinst.console import local_xvnc, s3270
 from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.console.s3270 import (
@@ -616,15 +615,14 @@ def test_connect_and_login_reclaims_the_guest_until_it_gives_up(
     assert "Still connected, it's s390, so ... let's wait a bit" in err
 
 
-def test_registry_selects_the_python_console_on_override_only():
+def test_registry_selects_the_python_console_without_a_switch():
     config = {"x3270": {"class": "s3270", "args": {}}}
 
-    with pytest.raises(LegacyConsoleError, match="still served by the legacy implementation"):
-        ConsoleRegistry(config, env={}).console("x3270")
+    assert ConsoleRegistry(config, env={}).console("x3270").testapi_console == "x3270"
 
     selected = ConsoleRegistry(config, env={"OS_AUTOINST_IMPL_CONSOLE_X3270": "python"}).console("x3270")
     assert isinstance(selected, S3270)
 
     long_name = {"x3270": {"class": "consoles::s3270", "args": {}}}
-    selected = ConsoleRegistry(long_name, env={"OS_AUTOINST_IMPL_CONSOLE_X3270": "python"}).console("x3270")
+    selected = ConsoleRegistry(long_name, env={}).console("x3270")
     assert isinstance(selected, S3270)

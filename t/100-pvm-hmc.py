@@ -5,10 +5,11 @@
 import pytest
 import svirt_ssh_fakes
 from backend_helpers import FakeConsole
-from os_autoinst.backend.errors import BackendError, LegacyConsoleError
+from os_autoinst.backend.errors import BackendError
 from os_autoinst.backend.pvm_hmc import CONSOLE_CLASS, CONSOLE_NAME, PvmHmcBackend
 from os_autoinst.backend.svirt_ssh import SshSession
 from os_autoinst.console.registry import ConsoleRegistry
+from os_autoinst.console.ssh_xterm_vt import SshXtermVt
 from svirt_ssh_fakes import FakeParamikoChannel
 
 
@@ -85,15 +86,16 @@ def test_start_vm_registers_the_powerhmc_console_with_default_credentials(tmp_pa
     }
 
 
-def test_start_vm_leaves_the_powerhmc_console_to_the_legacy_implementation(tmp_path, monkeypatch):
+def test_start_vm_resolves_the_powerhmc_console_without_a_feature_switch(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     variables = make_vars()
     backend = make_backend(variables, ConsoleRegistry({}, variables=variables))
 
     assert backend.do_start_vm() == {}
     assert backend.console_registry.names() == [CONSOLE_NAME]
-    with pytest.raises(LegacyConsoleError, match=CONSOLE_NAME):
-        backend.console_registry.console(CONSOLE_NAME)
+    console = backend.console_registry.console(CONSOLE_NAME)
+    assert isinstance(console, SshXtermVt)
+    assert console.testapi_console == CONSOLE_NAME
 
 
 def test_start_vm_requires_the_hostname_and_password(tmp_path, monkeypatch):
