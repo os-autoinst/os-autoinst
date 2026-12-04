@@ -1,0 +1,6 @@
+# Copyright SUSE LLC
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+package syntax_error_module;
+
+sub run {    # no:style:signatures

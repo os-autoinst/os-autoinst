@@ -125,9 +125,14 @@ RUNNER = textwrap.dedent(
         close $fh;
         my $vars = main::rpc_call('testapi', 'get_var', ['ENABLE_MODERN_PERL_FEATURES']);
         my $strict = $vars->{ret} ? 'use Mojo::Base -strict, -signatures;' : '';
-        my $code = "package $name;\nuse lib '$dir';\n$strict\n# line 1 $path\n$module";
-        my $ok = eval $code;
-        die $@ unless $ok;
+        my $code = "package $name;\nuse lib '$dir';\nno warnings FATAL => 'all';\nuse warnings;\n"
+          . "$strict\n# line 1 $path\n$module";
+        {
+            local $SIG{__WARN__};
+            local $SIG{__DIE__};
+            my $ok = eval $code;
+            die "Failed to load $script: $@" unless $ok;
+        }
         return 1;
     }
 
