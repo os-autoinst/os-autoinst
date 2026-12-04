@@ -169,3 +169,41 @@ def test_select_console_runs_the_distribution_hooks(monkeypatch: pytest.MonkeyPa
         assert host.run_module("console_user", None, "tests/console_user.pm")["status"] == "ok"
     finally:
         host.close()
+
+
+REGEXP_PM = textwrap.dedent(
+    """
+    package regexp_user;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub run ($self, $run_args = undef) {
+        testapi::wait_serial(qr/login:\\s*$/i, timeout => 1);
+        return {result => 'ok'};
+    }
+    1;
+    """
+).lstrip()
+
+
+def test_regular_expressions_cross_the_host_as_patterns(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Distributions pass qr// patterns to wait_serial; JSON must not null them."""
+    class_dir = tmp_path / "tests"
+    class_dir.mkdir()
+    (class_dir / "regexp_user.pm").write_text(REGEXP_PM, encoding="utf-8")
+    seen: list[object] = []
+    monkeypatch.setattr(autotest, "get_current_test", MagicMock())
+    monkeypatch.setattr(
+        autotest,
+        "query_isotovideo",
+        lambda cmd, payload=None: seen.append(payload) or {"matched": True, "string": "x"},
+    )
+
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.run_module("regexp_user", None, "tests/regexp_user.pm")["status"] == "ok"
+    finally:
+        host.close()
+    patterns = [payload.get("regexp") for payload in seen if isinstance(payload, dict) and "regexp" in payload]
+    assert any(isinstance(pattern, str) and "login" in pattern for pattern in patterns)

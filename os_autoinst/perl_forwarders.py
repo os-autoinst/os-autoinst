@@ -639,6 +639,7 @@ TEMPLATE = textwrap.dedent(
 
     sub _wire ($value) {{
         return {{callback => main::_register_callback($value)}} if ref $value eq 'CODE';
+        return "$value" if ref $value eq 'Regexp';
         return [map {{ _wire($_) }} @$value] if ref $value eq 'ARRAY';
         return {{map {{ $_ => _wire($value->{{$_}}) }} keys %$value}} if ref $value eq 'HASH';
         return $value;
