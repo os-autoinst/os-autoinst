@@ -105,6 +105,10 @@ def test_bouncer_and_console_helpers(monkeypatch):
     monkeypatch.setattr(backend, "enqueue_screenshot", captured.append)
     backend.capture_screenshot()
     assert captured
+    screen.current_screen = lambda: 0
+    captured.clear()
+    backend.capture_screenshot()
+    assert captured == []
     assert backend.last_screenshot_data({}) == {}
     backend.last_image = FakeImage()
     assert backend.last_screenshot_data({}) == {"image": "UFBN", "frame": 0}

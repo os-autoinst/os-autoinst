@@ -102,5 +102,5 @@ class ScreenshotBackend:
         if self.current_screen is None:
             return
         screen = self.current_screen.current_screen()
-        if screen is not None:
+        if screen:
             self.enqueue_screenshot(screen)
