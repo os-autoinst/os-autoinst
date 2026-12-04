@@ -45,6 +45,12 @@ MAIN_PM = textwrap.dedent(
     die 'svirt asset extractor missing' unless defined &backend::svirt::do_extract_assets;
     my $proxy = backend::console_proxy->new('root-console');
     die 'console proxy is not an object' unless ref $proxy;
+    backend::svirt->new;
+    backend::qemu->new;
+    backend::svirt->do_start_vm('main-pm');
+    backend::qemu->is_shutdown;
+    my $s390 = backend::console_proxy->new('x3270');
+    $s390->sequence_3270('ENTER');
     open my $marker, '>', $ENV{S18_DISTRI_MARKER} or die "open marker: $!";
     print $marker "loaded\n";
     close $marker;
@@ -83,6 +89,7 @@ class FakeBackend:
     def __init__(self) -> None:
         """Start with an empty call log."""
         self.calls: list[tuple[str, tuple[object, ...]]] = []
+        self.console_calls: list[dict[str, object]] = []
 
     def do_start_vm(self, *args: object) -> dict[str, object]:
         """Record a VM start."""
@@ -106,6 +113,7 @@ class FakeBackend:
         """Serve the console calls the Perl proxy forwards."""
         function = str(wrapped_call["function"])
         self.calls.append(("proxy_console_call", (function,)))
+        self.console_calls.append(wrapped_call)
         if function == "explode":
             return {"exception": "console exploded"}
         return {"result": "png" if function == "screenshot" else ["first", "second"]}
@@ -150,7 +158,11 @@ def test_backend_constants_match_the_python_implementation() -> None:
         assert f"use constant {name} => {getattr(svirt, name)!r};" in source
 
 
-def test_distri_style_main_pm_loads_through_the_perl_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_distri_style_main_pm_loads_each_backend_through_the_perl_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend = FakeBackend()
+    command_handler.set_backend(backend)
     marker = tmp_path / "loaded"
     monkeypatch.setenv("S18_DISTRI_MARKER", str(marker))
     main = tmp_path / "main.pm"
@@ -163,6 +175,14 @@ def test_distri_style_main_pm_loads_through_the_perl_host(tmp_path: Path, monkey
         host.close()
     assert response["status"] == "ok", response.get("message")
     assert marker.read_text(encoding="utf-8") == "loaded\n"
+    assert backend.calls == [
+        ("do_start_vm", ("main-pm",)),
+        ("is_shutdown", ()),
+        ("proxy_console_call", ("sequence_3270",)),
+    ]
+    assert backend.console_calls == [
+        {"console": "x3270", "function": "sequence_3270", "args": ["ENTER"], "wantarray": False}
+    ]
 
 
 def test_backend_and_console_calls_reach_python(tmp_path: Path) -> None:
