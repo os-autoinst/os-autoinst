@@ -162,7 +162,13 @@ def test_clickpoint() -> None:
 
 
 def test_still_and_screen_change(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(autotest, "query_isotovideo", lambda cmd, payload=None: {"sim": 42, "timed_out": 0})
+    calls: list[tuple[str, dict[str, object] | None]] = []
+
+    def respond(cmd: str, payload: dict[str, object] | None = None) -> dict[str, object]:
+        calls.append((cmd, payload))
+        return {"sim": 42, "timed_out": 0}
+
+    monkeypatch.setattr(autotest, "query_isotovideo", respond)
     testapi.assert_still_screen(7, 90)
 
     called = False
@@ -182,6 +188,38 @@ def test_still_and_screen_change(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: None)
     assert testapi.wait_still_screen() == {}
     assert testapi.wait_screen_change() == {}
+
+
+def test_screen_change_defaults_and_reference_match_testapi_pm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """testapi.pm sets the reference screenshot first and defaults to 10 s and similarity 50."""
+    calls: list[tuple[str, dict[str, object] | None]] = []
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda cmd, payload=None: calls.append((cmd, payload)) or {})
+    called = False
+
+    def on_change() -> None:
+        nonlocal called
+        called = True
+
+    testapi.wait_screen_change(on_change)
+    assert calls[0][0] == "backend_set_reference_screenshot"
+    assert calls[-1] == ("backend_wait_screen_change", {"timeout": 10, "similarity_level": 50})
+    assert called
+
+    calls.clear()
+    testapi.wait_screen_change(None, 3, 55)
+    assert calls[0][0] == "backend_set_reference_screenshot"
+    assert calls[-1] == ("backend_wait_screen_change", {"timeout": 3, "similarity_level": 55})
+
+
+def test_still_screen_defaults_match_testapi_pm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """testapi.pm defaults wait_still_screen to the 30 s default timeout and similarity 47."""
+    calls: list[tuple[str, dict[str, object] | None]] = []
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda cmd, payload=None: calls.append((cmd, payload)) or {})
+    testapi.wait_still_screen()
+    assert calls[-1] == (
+        "backend_wait_still_screen",
+        {"stilltime": 7, "timeout": 30, "similarity_level": 47, "no_wait": 0},
+    )
 
 
 def test_screen_edge_results(monkeypatch: pytest.MonkeyPatch) -> None:

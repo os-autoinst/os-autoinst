@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 from os_autoinst import log
 from os_autoinst.needle import wrap_match
 from os_autoinst.testapi_input import send_key
-from os_autoinst.testapi_vars import DEFAULT_ASSERT_TIMEOUT, DEFAULT_WAIT_TIMEOUT, _scale_timeout
+from os_autoinst.testapi_vars import (
+    DEFAULT_ASSERT_TIMEOUT,
+    DEFAULT_SCREEN_CHANGE_SIMILARITY,
+    DEFAULT_SCREEN_CHANGE_TIMEOUT,
+    DEFAULT_STILL_SIMILARITY,
+    _scale_timeout,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -219,8 +225,8 @@ def wait_still_screen(
 
     payload: dict[str, object] = {
         "stilltime": stilltime or 7,
-        "timeout": timeout or DEFAULT_WAIT_TIMEOUT,
-        "similarity_level": similarity_level or 42,
+        "timeout": timeout if timeout is not None else DEFAULT_ASSERT_TIMEOUT,
+        "similarity_level": similarity_level if similarity_level is not None else DEFAULT_STILL_SIMILARITY,
         "no_wait": int(no_wait),
     }
     rsp = autotest.query_isotovideo("backend_wait_still_screen", payload)
@@ -259,11 +265,12 @@ def wait_screen_change(
     """Wait until screen contents change."""
     from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
 
+    autotest.query_isotovideo("backend_set_reference_screenshot", {})
     if callback:
         callback()
     payload: dict[str, object] = {
-        "timeout": timeout or DEFAULT_WAIT_TIMEOUT,
-        "similarity_level": similarity_level or 42,
+        "timeout": timeout if timeout is not None else DEFAULT_SCREEN_CHANGE_TIMEOUT,
+        "similarity_level": similarity_level if similarity_level is not None else DEFAULT_SCREEN_CHANGE_SIMILARITY,
     }
     rsp = autotest.query_isotovideo("backend_wait_screen_change", payload)
     return rsp if isinstance(rsp, dict) else {}

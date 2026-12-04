@@ -453,12 +453,12 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
         extra=(
             "sub wait_screen_change : prototype(&@) {\n"
             "    my ($code, $timeout, %args) = @_;\n"
-            "    $code->();\n"
+            "    $code->() if $code;\n"
             "    _rpc('wait_screen_change', undef, $timeout, $args{similarity_level});\n"
             "}\n"
             "sub assert_screen_change : prototype(&@) {\n"
             "    my ($code, $timeout, %args) = @_;\n"
-            "    $code->();\n"
+            "    $code->() if $code;\n"
             "    _rpc('assert_screen_change', undef, $timeout, $args{similarity_level});\n"
             "}\n" + DISTRI_RPC + _distribution_proxy()
         ),

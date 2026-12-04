@@ -46,3 +46,37 @@ def test_the_host_does_not_predefine_subs_owned_by_the_legacy_modules() -> None:
     """Stubs for bmwqemu::diag and autotest::loadtest were redefined by the real modules on every job."""
     assert "package bmwqemu;" not in perl_host.RUNNER
     assert "package autotest;" not in perl_host.RUNNER
+
+
+WAIT_SCREEN_CHANGE_PM = textwrap.dedent(
+    """
+    package wait_change;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub run ($self, $run_args = undef) {
+        testapi::wait_screen_change(undef, 3, "similarity", 55);
+        testapi::wait_screen_change(sub { 1 }, 3);
+        return {result => 'ok'};
+    }
+    1;
+    """
+).lstrip()
+
+
+def test_a_distribution_may_wait_for_a_screen_change_without_a_callback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """await_install.pm calls wait_screen_change(undef, 3, similarity => 55)."""
+    class_dir = tmp_path / "tests"
+    class_dir.mkdir()
+    (class_dir / "wait_change.pm").write_text(WAIT_SCREEN_CHANGE_PM, encoding="utf-8")
+    monkeypatch.setattr(autotest, "get_current_test", MagicMock())
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: {})
+
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.run_module("wait_change", None, "tests/wait_change.pm")["status"] == "ok"
+    finally:
+        host.close()
