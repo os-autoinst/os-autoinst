@@ -18,6 +18,8 @@ RECORDS_PM = textwrap.dedent(
     sub run ($self, $run_args = undef) {
         testapi::record_info('isosize', 'check if actual iso size 421527552 fits 737280000: ok', 'result', 'ok');
         testapi::record_info('named', 'detail', result => 'softfail', resultname => 'custom');
+        testapi::record_info('minimalx', 1);
+        testapi::record_info('empty');
         return {result => 'ok'};
     }
     1;
@@ -44,3 +46,7 @@ def test_record_info_distro_shapes_reach_the_python_host(monkeypatch: pytest.Mon
     assert calls[0].kwargs == {"result": "ok", "resultname": None}
     assert calls[1].args == ("named", "detail")
     assert calls[1].kwargs == {"result": "softfail", "resultname": "custom"}
+    assert calls[2].args == ("minimalx", "1")
+    assert calls[2].kwargs == {"result": "ok", "resultname": None}
+    assert calls[3].args == ("empty", "")
+    assert calls[3].kwargs == {"result": "ok", "resultname": None}

@@ -48,6 +48,11 @@ def _record_info_options(args: tuple[object, ...], kwargs: dict[str, object]) ->
     return options
 
 
+def _record_text(value: object) -> str:
+    """Stringify a Perl scalar the way legacy ``record_info`` writes it."""
+    return "" if value is None else str(value)
+
+
 def record_info(title: str, text: str | None = None, *args: object, **kwargs: object) -> None:
     """Record informational result file in active test module."""
     options = _record_info_options(args, kwargs)
@@ -56,13 +61,14 @@ def record_info(title: str, text: str | None = None, *args: object, **kwargs: ob
         msg = f"unsupported $result '{status}'"
         raise RuntimeError(msg)
     resultname = options.pop("resultname", None)
-    logged: list[object] = ["title", title, "output", text or "", "result", status]
+    output = _record_text(text)
+    logged: list[object] = ["title", title, "output", output, "result", status]
     if resultname is not None:
         logged.extend(["resultname", resultname])
     log.log_call(*logged)
     cur = autotest.get_current_test()
     if cur:
-        cur.record_resultfile(title, text or "", result=status, resultname=resultname)
+        cur.record_resultfile(title, output, result=status, resultname=resultname)
 
 
 def become_root() -> None:
