@@ -138,13 +138,13 @@ class Runner:
         sys.stdout.flush()
         sys.stderr.flush()
         self.checkout_code()
+        runtime_vars.save_vars()
         if runtime_vars.get_var("CASEDIR"):
             autotest.ensure_perl_host()
         self.load_schedule()
         self.start_server()
         testapi.init()
         needle.init()
-        runtime_vars.save_vars()
 
     def load_schedule(self) -> None:  # ruff: ignore[no-self-use]
         """Load the distribution and the configured test schedule."""

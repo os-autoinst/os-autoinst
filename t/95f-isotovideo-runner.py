@@ -225,7 +225,7 @@ def test_prepare(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(runner.needle, "init", lambda: calls.append("needle"))
     monkeypatch.setattr(runner.runtime_vars, "save_vars", lambda: calls.append("save"))
     instance.prepare()
-    assert calls == ["checkout", "perl-host", "schedule", "server", "testapi", "needle", "save"]
+    assert calls == ["checkout", "save", "perl-host", "schedule", "server", "testapi", "needle"]
 
     vars.set_var("CASEDIR", None)
     calls.clear()
