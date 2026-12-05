@@ -159,7 +159,7 @@ RUNNER = textwrap.dedent(
                 $ret = 1;
             }
             elsif ($req->{cmd} eq 'callback') {
-                $ret = _lookup_callback($req->{handle})->();
+                $ret = _lookup_callback($req->{handle})->(@{$req->{args} // []});
             }
             elsif ($req->{cmd} eq 'run_module') {
                 my $class = $req->{class};
@@ -254,9 +254,9 @@ class PerlCallback:
         self.host = host
         self.handle = handle
 
-    def __call__(self) -> object:
-        """Run the Perl coderef through the host socket."""
-        return self.host.call_perl_callback(self.handle)
+    def __call__(self, *args: object) -> object:
+        """Run the Perl coderef through the host socket with the positional arguments."""
+        return self.host.call_perl_callback(self.handle, *args)
 
 
 class PerlHost:
@@ -489,9 +489,9 @@ class PerlHost:
                 if response is not None:
                     return response
 
-    def call_perl_callback(self, handle: int) -> object:
+    def call_perl_callback(self, handle: int, *args: object) -> object:
         """Run a coderef the Perl child registered under handle and return its value."""
-        response = self.request({"cmd": "callback", "handle": handle})
+        response = self.request({"cmd": "callback", "handle": handle, "args": list(args)})
         if response.get("status") != "ok":
             msg = f"perl callback {handle} failed: {response.get('message')}"
             raise RuntimeError(msg)
