@@ -33,3 +33,10 @@ def test_the_serial_screen_matches_a_perl_login_pattern() -> None:
     with pytest.raises(re.error):
         re.compile(pattern)
     assert SerialScreen._match_pattern("localhost login: ", pattern, no_regex=False) is not None
+
+
+def test_perl_only_escapes_are_translated() -> None:
+    """terminal.pm matches cursor reports with the escape character, which Python does not know."""
+    assert to_python("\\e\\[1;1H") == "\\x1b\\[1;1H"
+    assert to_python("\\z") == "\\Z"
+    assert re.compile(to_python("\\e\\[\\d+;\\d+H")).search("\x1b[2;3H") is not None

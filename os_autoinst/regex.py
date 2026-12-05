@@ -8,6 +8,11 @@ import re
 
 _PERL_RESET = re.compile(r"\(\?\^([a-zA-Z]*):")
 _PYTHON_FLAGS = frozenset("imsx")
+_PERL_ESCAPES = {
+    "\\e": "\\x1b",
+    "\\z": "\\Z",
+    "\\h": "[ \\t]",
+}
 
 
 def to_python(pattern: str) -> str:
@@ -22,4 +27,7 @@ def to_python(pattern: str) -> str:
         flags = "".join(letter for letter in match.group(1) if letter in _PYTHON_FLAGS)
         return f"(?{flags}:"
 
-    return _PERL_RESET.sub(rewrite, pattern)
+    translated = _PERL_RESET.sub(rewrite, pattern)
+    for perl_escape, python_escape in _PERL_ESCAPES.items():
+        translated = translated.replace(perl_escape, python_escape)
+    return translated
