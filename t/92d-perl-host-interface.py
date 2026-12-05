@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from os_autoinst import autotest, perl_host
+from os_autoinst import autotest, perl_host, testapi
 from os_autoinst.regex import to_python
 
 INTERFACE_PM = textwrap.dedent(
@@ -82,6 +82,49 @@ def test_a_distribution_may_wait_for_a_screen_change_without_a_callback(
         assert host.run_module("wait_change", None, "tests/wait_change.pm")["status"] == "ok"
     finally:
         host.close()
+
+
+SCREEN_CHANGE_ARGUMENTS_PM = textwrap.dedent(
+    """
+    package screen_change_arguments;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub run ($self, $run_args = undef) {
+        testapi::wait_screen_change(sub { 1 });
+        testapi::wait_screen_change(sub { 1 }, 3, similarity_level => 55);
+        return {result => 'ok'};
+    }
+    1;
+    """
+).lstrip()
+
+
+def test_screen_change_forwards_only_the_arguments_the_caller_supplied(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
+    monkeypatch.setattr(testapi, "wait_screen_change", lambda *args, **kwargs: calls.append((args, kwargs)))
+    class_dir = tmp_path / "tests"
+    class_dir.mkdir()
+    (class_dir / "screen_change_arguments.pm").write_text(SCREEN_CHANGE_ARGUMENTS_PM, encoding="utf-8")
+    monkeypatch.setattr(autotest, "get_current_test", MagicMock())
+
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.run_module("screen_change_arguments", None, "tests/screen_change_arguments.pm")["status"] == "ok"
+    finally:
+        host.close()
+    assert len(calls) == 2
+    no_arguments, no_keywords = calls[0]
+    assert len(no_arguments) == 1
+    assert no_keywords == {}
+    explicit, explicit_keywords = calls[1]
+    assert len(explicit) == 3
+    assert explicit[1] == 3
+    assert explicit[2] == 55
+    assert explicit_keywords == {}
 
 
 HOST_IP_PM = textwrap.dedent(
