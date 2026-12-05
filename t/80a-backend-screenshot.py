@@ -149,6 +149,40 @@ def test_screen_change_and_still(monkeypatch):
     rsp_child.close()
 
 
+def test_screen_change_detects_a_delayed_frame_and_times_out_on_identical_content(monkeypatch):
+    backend = make_backend(monkeypatch)
+    rsp_parent, rsp_child = socket.socketpair()
+    backend.rsppipe = os.dup(rsp_child.fileno())
+    backend._postponed_cmd_token = "token"
+    reference = FakeImage(similarity=100)
+    backend.last_image = reference
+    backend.set_reference_screenshot({})
+    backend._wait_screen_change = {"starttime": 10, "timeout": 10, "similarity_level": 50}
+
+    assert backend._check_for_screen_change(11) is None
+
+    reference._similarity = 33
+    backend.enqueue_screenshot(FakeImage(similarity=33))
+    assert backend.last_image is not reference
+    assert backend._check_for_screen_change(12) is True
+    response = ipc.read_json(rsp_parent, "token")
+    assert response["rsp"]["timed_out"] is False
+    assert response["rsp"]["sim"] == 33
+
+    backend.last_image = reference
+    backend.reference_screenshot = reference
+    reference._similarity = 100
+    backend._wait_screen_change = {"starttime": 10, "timeout": 10, "similarity_level": 50}
+    assert backend._check_for_screen_change(11) is None
+    assert backend._check_for_screen_change(21) is True
+    response = ipc.read_json(rsp_parent, "token")
+    assert response["rsp"]["timed_out"] is True
+    os.close(backend.rsppipe)
+    backend.rsppipe = None
+    rsp_parent.close()
+    rsp_child.close()
+
+
 def test_still_screen_change(monkeypatch):
     backend = make_backend(monkeypatch)
     backend.last_image = FakeImage(similarity=0)

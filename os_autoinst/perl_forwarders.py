@@ -468,13 +468,11 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
             "}\n"
             "sub wait_screen_change : prototype(&@) {\n"
             "    my ($code, $timeout, %args) = @_;\n"
-            "    $code->() if $code;\n"
-            "    _rpc('wait_screen_change', undef, $timeout, $args{similarity_level});\n"
+            "    _rpc('wait_screen_change', $code, $timeout, $args{similarity_level});\n"
             "}\n"
             "sub assert_screen_change : prototype(&@) {\n"
             "    my ($code, $timeout, %args) = @_;\n"
-            "    $code->() if $code;\n"
-            "    _rpc('assert_screen_change', undef, $timeout, $args{similarity_level});\n"
+            "    _rpc('assert_screen_change', $code, $timeout, $args{similarity_level});\n"
             "}\n" + DISTRI_RPC + _distribution_proxy()
         ),
         prelude=("\nour $distri;\n\nuse constant DEFAULT_MAX_INTERVAL => 250;\nuse constant DEFAULT_TIMEOUT => 90;\n"),

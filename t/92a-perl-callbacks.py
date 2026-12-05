@@ -75,6 +75,21 @@ CALLBACK_NO_ARGUMENTS_PM = textwrap.dedent(
 ).lstrip()
 
 
+SCREEN_CHANGE_REFERENCE_ORDER_PM = textwrap.dedent(
+    """
+    package screen_change_reference_order;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub run ($self, $run_args = undef) {
+        testapi::wait_screen_change(sub { testapi::send_key('ctrl-u') });
+        return {result => 'ok'};
+    }
+    1;
+    """
+).lstrip()
+
+
 def run_probe_module(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, module: str, source: str) -> dict[str, object]:
     class_dir = tmp_path / "tests"
     class_dir.mkdir(exist_ok=True)
@@ -115,6 +130,16 @@ def test_validate_script_output_rejects_a_predicate_returning_false(
     result = run_probe_module(monkeypatch, tmp_path, "callback_topic_false", CALLBACK_TOPIC_FALSE_PM)
     assert result["status"] == "ok"
     assert "Output validation failed: probe output" in testapi.get_var("CALLBACK_TOPIC_FALSE")
+
+
+def test_wait_screen_change_sets_the_reference_before_running_the_callback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda cmd, *_args: calls.append(cmd) or {})
+    result = run_probe_module(monkeypatch, tmp_path, "screen_change_reference_order", SCREEN_CHANGE_REFERENCE_ORDER_PM)
+    assert result["status"] == "ok"
+    assert calls == ["backend_set_reference_screenshot", "backend_send_key", "backend_wait_screen_change"]
 
 
 def test_perl_callback_forwards_positional_arguments() -> None:
