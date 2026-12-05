@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import threading
@@ -48,12 +49,14 @@ class Proc(StorageMixin, StateMixin):
         self._condition = threading.Condition()
         self._readers: list[threading.Thread] = []
 
-    def static_param(self, *args: object) -> Proc:
+    def static_param(self, *args: object, no_quotes: bool = False) -> Proc:
         """Add a plain QEMU parameter."""
-        if len(args) < _PARAM_WITH_VALUE:
+        if not args:
+            self.static_params.append("-")
+        elif len(args) < _PARAM_WITH_VALUE:
             self.static_params.append(f"-{args[0]}")
         else:
-            osutils.gen_params(self.static_params, str(args[0]), args[1], *args[2:])
+            osutils.gen_params(self.static_params, str(args[0]), args[1], *args[2:], no_quotes=no_quotes)
         return self
 
     def gen_cmdline(self) -> list[str]:
@@ -65,16 +68,40 @@ class Proc(StorageMixin, StateMixin):
 
     def _reader(self, stream: object, buffer: bytearray) -> None:
         while True:
-            chunk = stream.read(READ_SIZE)
+            try:
+                chunk = stream.read(READ_SIZE)
+            except (OSError, ValueError):
+                return
             if not chunk:
                 return
             with self._condition:
                 buffer.extend(chunk)
                 self._condition.notify_all()
 
+    def close_output(self, timeout: float = 1) -> bool:
+        """Stop the output readers and close the current QEMU streams.
+
+        Returns whether the process model owned the streams, so the caller
+        must not close the descriptor a second time. Streams of a still
+        running QEMU stay open; the caller closes their descriptor instead.
+        """
+        for reader in self._readers:
+            reader.join(timeout)
+        self._readers = [reader for reader in self._readers if reader.is_alive()]
+        if self.process is None or self._readers:
+            return False
+        for stream in (getattr(self.process, "stdout", None), getattr(self.process, "stderr", None)):
+            if stream is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    stream.close()
+        return True
+
     def exec_qemu(self, params: list[str] | None = None) -> int:
         """Spawn QEMU with piped streams and return its stdout descriptor."""
         cmdline = params if params is not None else self.gen_cmdline()
+        self.close_output()
+        self._stdout.clear()
+        self._stderr.clear()
         log.diag(f"starting: {' '.join(cmdline)}")
         self._qemu_terminated = False
         self._stopping = False
@@ -131,14 +158,12 @@ class Proc(StorageMixin, StateMixin):
     def stop_qemu(self, timeout: float = 30) -> None:
         """Terminate QEMU, escalating to SIGKILL after the timeout."""
         self._stopping = True
-        if self.process is None or self.process.poll() is not None:
-            return
-        self.process.terminate()
-        if self.waitpid(timeout) is None:
-            self.process.kill()
-            self.waitpid(timeout)
-        for reader in self._readers:
-            reader.join(timeout)
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+            if self.waitpid(timeout) is None:
+                self.process.kill()
+                self.waitpid(timeout)
+        self.close_output(timeout)
         self._qemu_terminated = True
 
     def connect_qmp(self) -> QmpClient:

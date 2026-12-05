@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-from os_autoinst import osutils
 from os_autoinst.qemu.proc import Proc
 
 
@@ -33,25 +32,21 @@ def is_x86(arch: str) -> bool:
     return arch in {"i586", "x86_64"}
 
 
-_PARAM_WITH_VALUE = 2
-
-
 class QemuBuilder:
     """Build the QEMU command line and its structured storage configuration."""
 
     def __init__(self, qemu_bin: str = "qemu-kvm", qemu_img_bin: str = "qemu-img") -> None:
         """Create a builder around a QEMU process."""
         self.proc = Proc(qemu_bin, qemu_img_bin)
-        self.params: list[str] = []
+
+    @property
+    def params(self) -> list[str]:
+        """The static QEMU parameters held by the process model."""
+        return self.proc.static_params
 
     def static_param(self, *args: object, no_quotes: bool = False) -> QemuBuilder:
         """Append one plain QEMU parameter, mirroring Proc.static_param."""
-        if not args:
-            self.params.append("-")
-        elif len(args) < _PARAM_WITH_VALUE:
-            self.params.append(f"-{args[0]}")
-        else:
-            osutils.gen_params(self.params, str(args[0]), args[1], *args[2:], no_quotes=no_quotes)
+        self.proc.static_param(*args, no_quotes=no_quotes)
         return self
 
     @staticmethod
@@ -161,10 +156,5 @@ class QemuBuilder:
         return self
 
     def cmdline(self) -> list[str]:
-        """Return the complete QEMU command line."""
-        return [
-            self.proc.qemu_bin,
-            *self.params,
-            *self.proc.controller_conf.gen_cmdline(),
-            *self.proc.blockdev_conf.gen_cmdline(),
-        ]
+        """Return the complete QEMU command line, including mutable parameters."""
+        return self.proc.gen_cmdline()

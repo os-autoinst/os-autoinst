@@ -84,8 +84,9 @@ class ProcessMixin:
             self.read_qemupipe()
             self.select_read.remove(self.qemupipe)
             self.select_write.remove(self.qemupipe)
-            with contextlib.suppress(OSError):
-                os.close(self.qemupipe)
+            if not self.proc.close_output():
+                with contextlib.suppress(OSError):
+                    os.close(self.qemupipe)
             self.qemupipe = None
 
         if self.qmpsocket is not None:
