@@ -82,6 +82,19 @@ def test_serial_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     assert testapi.wait_serial("out", no_regex=1, quiet=1, record_output=1, buffer_size=10) == "out"
 
 
+def test_serial_wait_normalises_crlf(monkeypatch: pytest.MonkeyPatch) -> None:
+    cur = MagicMock()
+    monkeypatch.setattr(autotest, "get_current_test", lambda: cur)
+    monkeypatch.setattr(
+        autotest,
+        "query_isotovideo",
+        lambda *args, **kwargs: {"matched": 1, "string": "line one\r\nline two\r\n"},
+    )
+
+    assert testapi.wait_serial("line two") == "line one\nline two\n"
+    assert cur.record_serialresult.call_args.args[2] == "line one\nline two\n"
+
+
 def test_serial_wait_positional_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[Any, Any]] = []
     monkeypatch.setattr(

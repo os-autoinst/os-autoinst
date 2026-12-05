@@ -115,7 +115,7 @@ def wait_serial(regexp: object = None, *args: object, **kwargs: object) -> objec
             payload[k] = options[k]
     rsp = autotest.query_isotovideo("backend_wait_serial", payload)
     if isinstance(rsp, dict) and rsp.get("matched"):
-        string = str(rsp.get("string", ""))
+        string = str(rsp.get("string", "")).replace("\r\n", "\n")
         cur = autotest.get_current_test()
         if cur:
             cur.record_serialresult(str(regexp), "ok", string, **options)
