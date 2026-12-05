@@ -33,7 +33,7 @@ ERR_TERMINATOR_AMP = (
     "Terminator '&' found in script_run call. "
     "script_run can not check script success. Use 'background_script_run' instead."
 )
-DEFAULT_TYPING_WAIT_TIMEOUT = 90
+DEFAULT_TYPING_WAIT_TIMEOUT = 30
 LEVEL_1 = 1
 LEVEL_2 = 2
 LEVEL_3 = 3
@@ -175,7 +175,9 @@ class Distribution:
 
     def _prepare_script_args(self, args: tuple[object, ...], kwargs: dict[str, object]) -> dict[str, object]:  # ruff: ignore[no-self-use]
         """Normalize positional and keyword arguments for script commands."""
-        timeout_val = kwargs.get("timeout", DEFAULT_TYPING_WAIT_TIMEOUT)
+        timeout_val = kwargs.get("timeout")
+        if timeout_val is None:
+            timeout_val = DEFAULT_TYPING_WAIT_TIMEOUT
         if args and isinstance(args[0], (int, float)):
             timeout_val = args[0]
         return {

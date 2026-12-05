@@ -324,3 +324,14 @@ def test_serial_marker_capabilities_and_hooks(monkeypatch: pytest.MonkeyPatch) -
     d.reset_serial_marker()
     monkeypatch.setattr(testapi, "wait_serial", lambda *args, **kwargs: "BASH:2.0:")
     assert d.detect_serial_marker_capability() == 1
+
+
+def test_script_timeout_defaults_like_testapi_pm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Utils::Systemd passes timeout => undef; testapi.pm falls back to its default timeout."""
+    d = distribution.Distribution()
+    assert d._prepare_script_args((), {"timeout": None})["timeout"] == 30
+    assert d._prepare_script_args((), {})["timeout"] == 30
+    assert d._prepare_script_args((120,), {})["timeout"] == 120
+    monkeypatch.setattr(d, "_run_legacy_level_script", lambda cmd, level, parsed: parsed["timeout"])
+    monkeypatch.setattr(d, "detect_serial_marker_capability", lambda: 1)
+    assert d.script_run("true", timeout=None) == 30
