@@ -401,10 +401,14 @@ class Distribution:
 
     def validate_script_output(self, script: str, verify_fn: object, *args: object, **kwargs: object) -> str:
         """Run script and validate stdout with predicate."""
+        from os_autoinst.perl_host import PerlCallback  # ruff: ignore[import-outside-top-level]
+
         out = self.script_output(script, *args, **kwargs)
-        if callable(verify_fn) and not verify_fn(out):
-            msg = f"Output validation failed: {out}"
-            raise RuntimeError(msg)
+        if callable(verify_fn):
+            valid = verify_fn(topic=out) if isinstance(verify_fn, PerlCallback) else verify_fn(out)
+            if not valid:
+                msg = f"Output validation failed: {out}"
+                raise RuntimeError(msg)
         return out
 
     def set_expected_serial_failures(self, failures: list[dict[str, object]]) -> None:
