@@ -88,7 +88,6 @@ def test_variables_and_stash() -> None:
     assert testapi.get_var_array("TRIM") == ["a"]
 
     assert "http://" in testapi.autoinst_url("path/to/asset")
-    assert "data/sample" in testapi.data_url("sample")
 
     testapi.stash("key1", "val1")
     assert testapi.stash("key1") == "val1"
@@ -96,6 +95,17 @@ def test_variables_and_stash() -> None:
     assert testapi.stash() == {"key1": "val1"}
     assert testapi.delete_stash("key1") == "val1"
     assert testapi.delete_stash("key1") is None
+
+
+def test_data_url_maps_repository_and_other_assets() -> None:
+    vars.set_var("WORKER_HOSTNAME", "worker")
+    vars.set_var("JOBTOKEN", "token")
+    vars.set_var("REPO_0", "openSUSE-repo")
+    vars.set_var("ASSET_0", "disk.qcow2")
+
+    assert testapi.data_url("sample") == "http://worker:15223/token/data/sample"
+    assert testapi.data_url("REPO_0") == "http://worker:15223/token/assets/repo/openSUSE-repo"
+    assert testapi.data_url("ASSET_0") == "http://worker:15223/token/assets/other/disk.qcow2"
 
 
 def test_hashed_string_matches_perl() -> None:

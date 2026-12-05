@@ -188,9 +188,15 @@ def autoinst_url(path: str = "", query: dict[str, object] | None = None, args: d
     return url
 
 
-def data_url(path: str = "") -> str:
-    """Return URL for test data directory."""
-    return autoinst_url(f"data/{path.lstrip('/')}")
+def data_url(name: str) -> str:
+    """Return the URL for test data, repository assets or other assets."""
+    if re.fullmatch(r"REPO_\d", name):
+        path = f"/assets/repo/{autoinst_vars.get_var(name)}"
+    elif re.fullmatch(r"ASSET_\d", name):
+        path = f"/assets/other/{autoinst_vars.get_var(name)}"
+    else:
+        path = f"/data/{name}"
+    return autoinst_url(path)
 
 
 def stash(key: str | None = None, value: object = None) -> object:
