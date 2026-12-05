@@ -226,15 +226,18 @@ class Distribution:
             dev = testapi.get_serialdev() or "serial0"
             if testapi.is_serial_terminal():
                 testapi.type_string(f"{final_cmd}{marker}", max_interval=parsed.get("max_interval"))
-                matched = testapi.wait_serial(
-                    f"{final_cmd}{marker}",
-                    no_regex=1,
-                    quiet=1,
-                    buffer_size=len(final_cmd) + 128,
-                    internal_marker=1,
-                )
-                if not matched:
-                    _handle_cmd_typing_error(final_cmd, parsed)
+                # A carriage return reaches the tty line discipline as a newline, so the
+                # terminal echo can never match the typed command.
+                if "\r" not in final_cmd:
+                    matched = testapi.wait_serial(
+                        f"{final_cmd}{marker}",
+                        no_regex=1,
+                        quiet=1,
+                        buffer_size=len(final_cmd) + 128,
+                        internal_marker=1,
+                    )
+                    if not matched:
+                        _handle_cmd_typing_error(final_cmd, parsed)
                 testapi.type_string("\n", max_interval=parsed.get("max_interval"))
             else:
                 testapi.type_string(f"{final_cmd}", max_interval=parsed.get("max_interval"))

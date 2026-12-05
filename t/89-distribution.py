@@ -215,6 +215,27 @@ def test_script_run_modes(monkeypatch: pytest.MonkeyPatch) -> None:
     assert res_term == 0
 
 
+def test_script_run_with_carriage_return_does_not_wait_for_the_command_echo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    d = distribution.Distribution()
+    typed: list[str] = []
+    waits: list[tuple[object, dict[str, object]]] = []
+    monkeypatch.setattr(testapi, "type_string", lambda text, *args, **kwargs: typed.append(text))
+    monkeypatch.setattr(testapi, "is_serial_terminal", lambda: True)
+    monkeypatch.setattr(testapi, "hashed_string", lambda text: "CRTOK")
+
+    def wait_serial(regexp: object = None, *args: object, **kwargs: object) -> object:
+        waits.append((regexp, kwargs))
+        return "CRTOK-0-" if regexp == r"CRTOK-(\d+)-" else None
+
+    monkeypatch.setattr(testapi, "wait_serial", wait_serial)
+    d._serial_marker_level["sut"] = 1
+    assert d.assert_script_run("echo start\rcontinue", timeout=10) == 0
+    assert any("continue" in text for text in typed)
+    assert all("continue" not in str(regexp) for regexp, _kwargs in waits)
+
+
 def test_assert_script_run_and_sudo(monkeypatch: pytest.MonkeyPatch) -> None:
     d = distribution.Distribution()
     monkeypatch.setattr(d, "script_run", lambda cmd, *args, **kwargs: 0 if "ok" in cmd else 1)
