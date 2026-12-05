@@ -273,7 +273,12 @@ def wait_screen_change(
         "similarity_level": similarity_level if similarity_level is not None else DEFAULT_SCREEN_CHANGE_SIMILARITY,
     }
     rsp = autotest.query_isotovideo("backend_wait_screen_change", payload)
-    return rsp if isinstance(rsp, dict) else {}
+    result = rsp if isinstance(rsp, dict) else {}
+    if result.get("timed_out"):
+        log.fctres(f"timed out after {result.get('elapsed')} seconds (similarity: {result.get('sim')})")
+    elif result:
+        log.fctres(f"screen change seen after {result.get('elapsed')} seconds (similarity: {result.get('sim')})")
+    return result
 
 
 def assert_screen_change(
@@ -284,7 +289,7 @@ def assert_screen_change(
     """Assert that screen contents change before timeout."""
     res = wait_screen_change(callback, timeout, similarity_level)
     if res.get("timed_out"):
-        msg = "Screen did not change before timeout"
+        msg = f"Screen did not change before timeout (similarity {res.get('sim')} after {res.get('elapsed')} s)"
         raise RuntimeError(msg)
 
 

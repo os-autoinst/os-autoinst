@@ -183,7 +183,7 @@ def test_still_and_screen_change(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(autotest, "query_isotovideo", lambda cmd, payload=None: {"timed_out": 1})
     with pytest.raises(RuntimeError, match="Screen did not become still"):
         testapi.assert_still_screen()
-    with pytest.raises(RuntimeError, match="Screen did not change"):
+    with pytest.raises(RuntimeError, match=r"Screen did not change before timeout \(similarity"):
         testapi.assert_screen_change()
     monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: None)
     assert testapi.wait_still_screen() == {}
