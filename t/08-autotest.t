@@ -575,13 +575,16 @@ subtest rollback_activated_consoles => sub {
 
 subtest find_script => sub {
     my $override_path = 0;
+    my $expected_override_path = Cwd::getcwd . '/t/data/assets/other/start.pm';
     $bmwqemu::vars{WHEELS_DIR} = '';    # overwrite WHEELS_DIR and set it empty
-    $bmwqemu::vars{ASSETDIR} = Cwd::getcwd . '/t/data/assets';
+    $bmwqemu::vars{ASSETDIR} = 't/data/assets';
     $bmwqemu::vars{CASEDIR} = File::Basename::dirname($0) . '/fake';
     stderr_like {
         $override_path = autotest::find_script('start.pm');
     } qr/Found override test module for/, 'Using Override Path';
-    is $override_path, '../data/assets/other/start.pm', 'find script successful';
+    is $override_path, $expected_override_path, 'find script successful';
+    my $code = autotest::_make_test_code_to_eval($override_path, 'start.pm', 'start', \my $is_python);
+    like $code, qr{\Q$expected_override_path\E}, 'absolute path embedded in generated module code';
 };
 
 subtest make_snapshot => sub {
