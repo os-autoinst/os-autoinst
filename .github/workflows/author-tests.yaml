@@ -3,6 +3,7 @@ name: Author tests
 
 on: [push, pull_request]
 
+permissions: {}
 jobs:
   author-tests:
     permissions:
