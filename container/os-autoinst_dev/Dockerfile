@@ -20,7 +20,6 @@ ENV LANG en_US.UTF-8
 # hadolint ignore=DL3034,DL3037
 RUN zypper in -y -C \
        'pkgconfig(fftw3)' \
-       'pkgconfig(libpng)' \
        'pkgconfig(opencv4)' \
        'pkgconfig(sndfile)' \
        'pkgconfig(theoraenc)' \
