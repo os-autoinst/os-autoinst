@@ -691,8 +691,9 @@ sub determine_qemu_version ($self, $qemubin) {
 sub apply_hwprofile ($self) {
     my $vars = \%bmwqemu::vars;
     my $name = $vars->{QEMU_HWPROFILE} // 'default';
-    if ($name =~ /\/|\.txt$/) {
-        my $path = $name =~ /^\// ? $name : "$vars->{CASEDIR}/$name";
+
+    my $path = $name =~ m{^/} ? $name : $vars->{CASEDIR} ? "$vars->{CASEDIR}/$name" : undef;
+    if (defined $path and -f $path) {
         bmwqemu::diag("Loading custom QEMU hardware profile from $path");
         my @commands = map { [$_->[0] =~ s/^-+//r, @$_[1 .. $#$_]] }
           map { [split ' '] }
@@ -701,14 +702,14 @@ sub apply_hwprofile ($self) {
           split /\n/, path($path)->slurp('UTF-8');
         $self->{proc}->static_param(@$_) for @commands;
         $self->{hwprofile} = {provides => []};
+        return;
     }
-    else {
-        my $arch = $vars->{ARCH} // '';
-        $self->{hwprofile} = OpenQA::Qemu::HWProfiles::get_profile($name, $arch);
-        die "QEMU hardware profile '$name' not found for architecture '$arch'" unless $self->{hwprofile};
-        bmwqemu::diag("Applying QEMU hardware profile: $name");
-        $self->{proc}->static_param(@$_) for @{$self->{hwprofile}->{args}};
-    }
+
+    my $arch = $vars->{ARCH} // '';
+    $self->{hwprofile} = OpenQA::Qemu::HWProfiles::get_profile($name, $arch);
+    die "QEMU hardware profile '$name' not found for architecture '$arch'" unless $self->{hwprofile};
+    bmwqemu::diag("Applying QEMU hardware profile: $name");
+    $self->{proc}->static_param(@$_) for @{$self->{hwprofile}->{args}};
 }
 
 sub _profile_has ($self, $cap) {

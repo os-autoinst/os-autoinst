@@ -21,14 +21,12 @@ my %profiles = (
 my $external_profiles;
 
 sub get_profile ($name, $arch) {
-    if (!$profiles{$name}) {
-        $external_profiles //= YAML::PP->new->load_file(path(__FILE__)->sibling('hw_profiles.yaml'));
-        return undef unless $external_profiles->{$name};
-        my $p = $external_profiles->{$name};
-        return {args => ($p->{$arch} // $p->{default} // []), provides => ($p->{provides} // [])};
-    }
-    my $p = $profiles{$name};
-    return {args => ($p->{$arch} // $p->{default} // []), provides => ($p->{provides} // [])};
+    $external_profiles //= YAML::PP->new->load_file(path(__FILE__)->sibling('hw_profiles.yaml'));
+    my $p = $profiles{$name} // $external_profiles->{$name};
+    return undef unless $p;
+    my $args = $p->{$arch} // $p->{default};
+    return undef unless defined $args;
+    return {args => $args, provides => ($p->{provides} // [])};
 }
 
 1;
