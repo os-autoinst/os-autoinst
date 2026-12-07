@@ -72,7 +72,6 @@ build_base_requires:
   perl(Pod::Html):
   pkg-config:
   pkgconfig(fftw3):
-  pkgconfig(libpng):
   pkgconfig(sndfile):
   pkgconfig(theoraenc):
   '%opencv_require':
