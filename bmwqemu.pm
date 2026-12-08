@@ -233,7 +233,7 @@ sub distribution () {
     return $distribution_object;
 }
 
-sub _set_distribution ($distri) {
+sub set_distribution ($distri) {
     $distribution_object = $distri;
 }
 

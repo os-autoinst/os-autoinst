@@ -81,7 +81,7 @@ our %cmd;    ## no critic (Variables::ProhibitPackageVars)
 package testapi::tieddistri {
     sub TIESCALAR ($class) { bless {}, $class }
     sub FETCH ($self) { bmwqemu::distribution() }
-    sub STORE ($self, $value) { bmwqemu::_set_distribution($value) }
+    sub STORE ($self, $value) { bmwqemu::set_distribution($value) }
 }
 
 our $distri;    ## no critic (Variables::ProhibitPackageVars)

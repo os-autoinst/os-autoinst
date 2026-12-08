@@ -90,7 +90,7 @@ sub prepare ($self) {
 
 sub load_schedule ($self) {
     # set a default distribution if the tests don't have one
-    bmwqemu::_set_distribution(distribution->new);
+    bmwqemu::set_distribution(distribution->new);
 
     load_test_schedule;
 }
