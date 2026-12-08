@@ -61,12 +61,12 @@ sub find_script ($script) {
         return path($wheel);
     }
     my $casedir = $bmwqemu::vars{CASEDIR};
-    my $script_override_path = path($bmwqemu::vars{ASSETDIR} // '', 'other', $script);
+    my $script_override_path = bmwqemu::asset_path('other', $script);
     if (-f $script_override_path) {
-        bmwqemu::diag("Found override test module for $script: $script_override_path");
+        bmwqemu::diag("Found asset test module for $script: " . $script_override_path->to_abs);
         return $script_override_path->to_abs;
     }
-    elsif (defined $casedir && !-f join '/', $casedir, $script) {
+    if (defined $casedir && !-f join '/', $casedir, $script) {
         warn "loadtest needs a script below $casedir - $script is not\n";
         return path($script)->to_rel($casedir);
     }
@@ -99,7 +99,8 @@ or test runners into OpenQA. In such cases the same test module may be
 dynamically queued multiple times to execute different test cases within the
 third party test suite.
 
-Prefers test module files found in the openQA asset folder "other/" over
+Prefers test module files found in the openQA asset folder "other/" or linked
+into the pool directory (where the openQA worker places downloaded assets) over
 corresponding files within the "CASEDIR" tree to allow temporary overrides,
 e.g. by making use of the openQA asset download feature.
 
@@ -365,11 +366,19 @@ our $activated_consoles = [];    ## no critic (Variables::ProhibitPackageVars)
 our $last_milestone_console;    ## no critic (Variables::ProhibitPackageVars)
 
 sub parse_test_path ($script_path) {
-    unless ($script_path =~ m,(\w+)/([^/]+)\.(p[my]|lua)$,) {
+    # assets downloaded by the openQA worker are linked into the pool directory,
+    # the working directory of isotovideo, instead of a test category directory
+    my $is_asset = path($script_path)->to_abs->dirname eq path(Cwd::getcwd)->to_abs;
+    my ($category, $name);
+    if ($is_asset && $script_path =~ m,([^/]+)\.(p[my]|lua)$,) {
+        ($category, $name) = ('other', $1);
+    }
+    elsif ($script_path =~ m,(\w+)/([^/]+)\.(p[my]|lua)$,) {
+        ($category, $name) = ($1, $2);
+    }
+    else {
         die "loadtest: script path '$script_path' does not match required pattern \\w.+/[^/]+.(p[my]|lua)\n";
     }
-    my $category = $1;
-    my $name = $2;
     if ($category ne 'other') {
         # show full folder hierarchy as category for non-sideloaded tests
         my $pattern = qr,(tests/[^/]+/)?tests/([\w/]+)/([^/]+)\.(p[my]|lua)$,;
