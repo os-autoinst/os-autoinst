@@ -312,3 +312,13 @@ add_custom_target(
     COMMENT "Formatting all source code"
     DEPENDS tidy-cpp tidy-python tidy-perl
 )
+
+# add target for YAML linting (YAMLLINT_PATH is set by cmake/test-targets.cmake)
+if (YAMLLINT_PATH)
+    add_custom_target(
+        test-yaml
+        COMMENT "Run yamllint on YAML files"
+        COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-yaml-syntax" "${YAMLLINT_PATH}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+endif ()
