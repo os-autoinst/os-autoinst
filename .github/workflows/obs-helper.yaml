@@ -4,6 +4,7 @@ name: OBS Helper
 
 on: [pull_request_target]
 
+permissions: {}
 jobs:
   obs-url:
     name: Report OBS URL
