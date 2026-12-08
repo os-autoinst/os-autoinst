@@ -1,12 +1,17 @@
 #!/bin/bash -e
 set -eo pipefail
 GITLINT="${1:-gitlint}"
+CLEANUP_FLAGS=(
+    -c general.ignore-fixup-commits=false
+    -c general.ignore-squash-commits=false
+    -c general.ignore-fixup-amend-commits=false
+)
 
 if [ -n "$GITHUB_BASE_REF" ]; then
     echo "Checking commit range: origin/${GITHUB_BASE_REF}..HEAD"
     git fetch origin "$GITHUB_BASE_REF" --depth=50
-    "$GITLINT" --commits "origin/${GITHUB_BASE_REF}..HEAD"
+    "$GITLINT" --commits "origin/${GITHUB_BASE_REF}..HEAD" "${CLEANUP_FLAGS[@]}"
 else
     echo "Checking latest commit (HEAD)"
-    "$GITLINT"
+    "$GITLINT" "${CLEANUP_FLAGS[@]}"
 fi
