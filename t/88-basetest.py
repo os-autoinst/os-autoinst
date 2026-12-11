@@ -146,7 +146,7 @@ def test_basetest_record_screenmatch_and_fail(tmp_path: Path) -> None:
     res = t.record_screenmatch(mock_img, match, tags=["tag1"], failed_needles=[match], frame=48)
     assert res["dent"] == 1
     assert res["result"] == "softfail"
-    assert mock_img.write.called
+    assert mock_img.write_with_thumbnail.called
 
     fail_res = t.record_screenfail(mock_img, needles=[match], tags=["tag1"], result="fail", overall="fail", frame=48)
     assert fail_res["result"] == "fail"
