@@ -113,7 +113,6 @@ class CommandApp:
                     entry[0].set()
         forwarded = dict(message)
         forwarded.pop(COMMAND_ID_FIELD, None)
-        emit("debug", f"cmdsrv: broadcasting message from os-autoinst to all ws clients: {json.dumps(forwarded)}")
         self.broadcast(forwarded)
 
     def on_ws_message(self, payload: bytes) -> None:
