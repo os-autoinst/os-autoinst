@@ -66,6 +66,26 @@ sub seabios_locations () { \@seabios_locations }
 
 sub result_dir () { 'testresults' }
 
+=head2 asset_path
+
+    my $path = asset_path($type, $name);
+
+Return where a job asset of C<$type> (e.g. C<other> or C<hdd>) is expected. The
+openQA worker links downloaded assets into the pool directory, the working
+directory of isotovideo, by their basename, so that copy wins. The legacy
+shared asset directory C<ASSETDIR> is only a fallback and may be empty on
+workers using the asset cache.
+
+=cut
+
+sub asset_path ($type, $name) {
+    if ($name !~ m{/}) {
+        my $pool_path = path($name);
+        return $pool_path if -f $pool_path;
+    }
+    return path($vars{ASSETDIR} // '.', $type, $name);
+}
+
 # deprecated functions, moved to log module
 {
     no warnings 'once';

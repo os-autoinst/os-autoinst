@@ -13,6 +13,7 @@ use Test::MockModule;
 use Test::MockObject;
 use File::Basename ();
 use File::Path 'rmtree';
+use File::Temp qw(tempdir);
 
 use autotest;
 use bmwqemu;
@@ -581,10 +582,37 @@ subtest find_script => sub {
     $bmwqemu::vars{CASEDIR} = File::Basename::dirname($0) . '/fake';
     stderr_like {
         $override_path = autotest::find_script('start.pm');
-    } qr/Found override test module for/, 'Using Override Path';
+    } qr/Found asset test module for/, 'Using Override Path';
     is $override_path, $expected_override_path, 'find script successful';
     my $code = autotest::_make_test_code_to_eval($override_path, 'start.pm', 'start', \my $is_python);
     like $code, qr{\Q$expected_override_path\E}, 'absolute path embedded in generated module code';
+};
+
+subtest 'test module provided as asset in the pool directory' => sub {
+    local %autotest::tests = ();
+    local @autotest::testorder = ();
+    local %autotest::scheduled_basenames = ();
+    local $autotest::tests_running = 0;
+    local $bmwqemu::vars{ASSETDIR} = path('t/data/assets')->to_abs->to_string;
+    require basetest;
+    my $pool = tempdir(CLEANUP => 1);
+    my $module = 'custom_test_123456789abc.pm';
+    path($pool, $module)->spew("use base 'basetest';\nsub run { }\n1;\n");
+    local $bmwqemu::vars{CASEDIR} = path($pool, 'os-autoinst-distri-example')->make_path->to_string;
+    my $cwd = Cwd::getcwd;
+    chdir $pool or die "Unable to change into $pool: $!";
+    my $script_path;
+    stderr_like { $script_path = autotest::find_script($module) } qr/Found asset test module for/,
+      'asset module found in the pool directory';
+    is $script_path, path($pool, $module)->to_abs->to_string, 'asset found in the pool directory';
+    is_deeply [autotest::parse_test_path($script_path)], ['custom_test_123456789abc', 'other'],
+      'asset scheduled with category other';
+    is_deeply [autotest::parse_test_path('custom_test_5d9b62fc7364.py')], ['custom_test_5d9b62fc7364', 'other'],
+      'python asset scheduled by basename resolves to category other';
+    stderr_like { autotest::loadtest($module) } qr{scheduling custom_test_123456789abc $module},
+      'asset test module scheduled by basename';
+    ok exists $autotest::tests{'other-custom_test_123456789abc'}, 'module registered under category other';
+    chdir $cwd or die "Unable to change back to $cwd: $!";
 };
 
 subtest make_snapshot => sub {
