@@ -142,6 +142,10 @@ def _save_backend_screenshot(filename: str, rsp: dict[str, object]) -> None:
     raw = base64.b64decode(str(rsp["image"]))
     fn = result_dir() / filename
     fn.write_bytes(raw)
+    image = core.Image.read(fn)
+    if image is not None:
+        with image:
+            image.write_thumbnail(fn)
 
 
 class BaseTest:
@@ -357,7 +361,7 @@ class BaseTest:
 
         if img is not None:
             fn = result_dir() / str(res["screenshot"])
-            img.write(fn)
+            img.write_with_thumbnail(fn)
 
         self.result_value = self.result_value or "ok"
         self.details.append(res)
@@ -385,7 +389,7 @@ class BaseTest:
 
         if img is not None:
             fn = result_dir() / str(res["screenshot"])
-            img.write(fn)
+            img.write_with_thumbnail(fn)
 
         if overall:
             self.result_value = overall

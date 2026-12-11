@@ -130,6 +130,21 @@ class Image:
         """Encode to PNG or PPM, chosen by extension."""
         return _call("tinycv_image_write", self._pointer, os.fsencode(path)) == 1
 
+    def write_with_thumbnail(self, path: str | Path) -> bool:
+        """Write the image plus the 45-pixel-high thumbnail openQA serves from ``.thumbs``."""
+        target = Path(path)
+        if not self.write(target):
+            return False
+        return self.write_thumbnail(target)
+
+    def write_thumbnail(self, path: str | Path) -> bool:
+        """Write only the 45-pixel-high thumbnail that belongs next to ``path``."""
+        target = Path(path)
+        thumbnails = target.parent / ".thumbs"
+        thumbnails.mkdir(exist_ok=True)
+        with self.scale(self.width * 45 // self.height, 45) as thumbnail:
+            return thumbnail.write(thumbnails / target.name)
+
     def copy(self) -> Image:
         """Return an independent copy of the image."""
         return Image(_call("tinycv_image_copy", self._pointer))  # type: ignore[arg-type]
