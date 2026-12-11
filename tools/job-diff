@@ -1,0 +1,472 @@
+#!/usr/bin/env python3
+# Copyright SUSE LLC
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Compare an openQA job against a reference job of the same scenario."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+ARTIFACTS = ("autoinst-log.txt", "vars.json", "serial0.txt", "serial_terminal.txt", "worker-log.txt")
+TIMESTAMP_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(Z|[+-]\d{2}:\d{2})\b")
+STEP_RE = re.compile(r"\[step:[^\]]*\]")
+BROADCAST = "cmdsrv: broadcasting message from os-autoinst to all ws clients"
+CALL_PREFIXES = {
+    "testapi-in": "<<< testapi::",
+    "testapi-out": ">>> testapi::",
+    "os-autoinst-in": "<<< os_autoinst.",
+    "os-autoinst-out": ">>> os_autoinst.",
+}
+
+
+class JobDiffError(RuntimeError):
+    """A job could not be loaded or parsed."""
+
+
+@dataclass(frozen=True)
+class Result:
+    """One comparable check result."""
+
+    check: str
+    key: str
+    status: str
+    detail: str
+
+    def line(self, status: str | None = None) -> str:
+        """Render the result as a single output line."""
+        text = f"{self.check}: {status or self.status} key={self.key}"
+        return f"{text} {self.detail}" if self.detail else text
+
+
+class Snapshot:
+    """Everything the checker reads from one job."""
+
+    def __init__(
+        self,
+        job_id: str,
+        job: Any,
+        details: list[dict[str, Any]],
+        log: str,
+        variables: dict[str, Any],
+        thumbs: dict[str, Any],
+        artifacts: dict[str, Any],
+    ) -> None:
+        self.job_id = job_id
+        self.job = job
+        self.details = details
+        self.log = log
+        self.variables = variables
+        self.thumbs = thumbs
+        self.artifacts = artifacts
+
+
+class Fetcher:
+    """Minimal HTTP client for the openQA API and test file endpoints."""
+
+    def __init__(self, host: str, timeout: float = 60.0) -> None:
+        self.host = host.rstrip("/")
+        self.timeout = timeout
+
+    def request(self, method: str, path: str) -> tuple[int, bytes]:
+        """Return status and body for one request, including HTTP error statuses."""
+        url = f"{self.host}{path}"
+        request = Request(url, method=method, headers={"User-Agent": "os-autoinst-job-diff/1"})
+        try:
+            with urlopen(request, timeout=self.timeout) as response:  # noqa: S310
+                return response.status, response.read()
+        except HTTPError as error:
+            return error.code, error.read()
+        except URLError as error:
+            raise JobDiffError(f"{method} {url} failed: {error.reason}") from error
+
+    def text(self, path: str) -> str:
+        """Return a successful GET response as text."""
+        status, body = self.request("GET", path)
+        if status != 200:
+            raise JobDiffError(f"GET {path} returned {status}")
+        return body.decode("utf-8", errors="replace")
+
+    def json(self, path: str) -> Any:
+        """Return a successful GET response decoded as JSON."""
+        text = self.text(path)
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as error:
+            raise JobDiffError(f"invalid JSON from {path}: {error}") from error
+
+    def head(self, path: str) -> int:
+        """Return the status of a HEAD request without raising for 4xx/5xx."""
+        return self.request("HEAD", path)[0]
+
+
+def _modules_from(payload: dict[str, Any]) -> list[dict[str, Any]] | None:
+    for key in ("testresults", "modules"):
+        modules = payload.get(key)
+        if isinstance(modules, list):
+            return modules
+    details = payload.get("details")
+    if isinstance(details, list):
+        if _looks_like_modules(details):
+            return details
+        return [{"name": str(payload.get("name", "job")), "details": details}]
+    if "name" in payload and ("screenshot" in payload or "text" in payload):
+        return [payload]
+    return None
+
+
+def _looks_like_modules(items: list[Any]) -> bool:
+    return not items or all(isinstance(item, dict) and isinstance(item.get("details"), list) for item in items)
+
+
+def extract_details(payload: Any) -> list[dict[str, Any]]:
+    """Normalise the supported details responses into a list of test modules."""
+    if isinstance(payload, dict):
+        job = payload.get("job")
+        if isinstance(job, dict):
+            payload = job
+        modules = _modules_from(payload)
+        if modules is not None:
+            return modules
+    if isinstance(payload, list):
+        return payload if _looks_like_modules(payload) else [{"name": "job", "details": payload}]
+    raise JobDiffError("details response contains no modules")
+
+
+def _module_name(module: dict[str, Any], index: int) -> str:
+    name = module.get("name") or module.get("module")
+    return str(name) if name else f"module-{index}"
+
+
+def _module_details(module: dict[str, Any]) -> list[dict[str, Any]]:
+    details = module.get("details")
+    return details if isinstance(details, list) else []
+
+
+def _modules_by_name(modules: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {_module_name(module, index): module for index, module in enumerate(modules)}
+
+
+def _screenshots(modules: list[dict[str, Any]]) -> list[str]:
+    names = {
+        detail["screenshot"]
+        for module in modules
+        for detail in _module_details(module)
+        if isinstance(detail.get("screenshot"), str) and detail["screenshot"]
+    }
+    return sorted(names)
+
+
+def _needle_count(detail: dict[str, Any]) -> int:
+    needle = detail.get("needle")
+    count = len(needle) if isinstance(needle, list) else int(bool(needle))
+    needles = detail.get("needles")
+    return count + (len(needles) if isinstance(needles, list) else 0)
+
+
+def _module_metrics(module: dict[str, Any]) -> dict[str, Any]:
+    details = _module_details(module)
+    return {
+        "screenshot": sum(1 for detail in details if detail.get("screenshot")),
+        "text": sum(1 for detail in details if detail.get("text")),
+        "needle": sum(_needle_count(detail) for detail in details),
+        "fields": {field for detail in details for field in detail},
+    }
+
+
+def classify_log(text: str) -> dict[str, Any]:
+    """Count the log classes that differ between the incumbent and this engine."""
+    timestamps: Counter[str] = Counter()
+    for match in TIMESTAMP_RE.finditer(text):
+        timestamps["Z" if match.group(1) == "Z" else "offset"] += 1
+    step_markers = Counter()
+    for line in text.splitlines():
+        for match in STEP_RE.finditer(line):
+            called = " called " in line[match.end() :]
+            step_markers["called-step" if called else "empty-step"] += 1
+    return {
+        "timestamps": timestamps,
+        "call-prefixes": {key: text.count(prefix) for key, prefix in CALL_PREFIXES.items()},
+        "broadcast": text.count(BROADCAST),
+        "step-markers": step_markers,
+        "warn": text.count("[warn]"),
+        "error": text.count("[error]"),
+    }
+
+
+def _counter_text(counter: Counter[str]) -> str:
+    return ",".join(f"{key}:{counter[key]}" for key in sorted(counter)) or "none"
+
+
+def _compare_value(check: str, key: str, ours: Any, reference: Any) -> Result:
+    status = "ok" if ours == reference else "diff"
+    return Result(check, key, status, f"our={ours} ref={reference}")
+
+
+def compare_logs(our_log: str, ref_log: str) -> list[Result]:
+    """Compare the log classes named by the acceptance contract."""
+    ours = classify_log(our_log)
+    reference = classify_log(ref_log)
+    results = [
+        Result(
+            "log.timestamp",
+            "timestamp-suffix",
+            "ok" if ours["timestamps"] == reference["timestamps"] else "diff",
+            f"our={_counter_text(ours['timestamps'])} ref={_counter_text(reference['timestamps'])}",
+        )
+    ]
+    for key in CALL_PREFIXES:
+        results.append(
+            _compare_value("log.call-prefix", key, ours["call-prefixes"][key], reference["call-prefixes"][key])
+        )
+    results.append(_compare_value("log.broadcast", "broadcast", ours["broadcast"], reference["broadcast"]))
+    for key in ("empty-step", "called-step"):
+        results.append(
+            _compare_value("log.step-marker", key, ours["step-markers"][key], reference["step-markers"][key])
+        )
+    results.append(_compare_value("log.warn", "warn", ours["warn"], reference["warn"]))
+    results.append(_compare_value("log.error", "error", ours["error"], reference["error"]))
+    return results
+
+
+def compare_details(our_modules: list[dict[str, Any]], ref_modules: list[dict[str, Any]]) -> list[Result]:
+    """Compare per-module detail counts and field sets."""
+    ours = _modules_by_name(our_modules)
+    reference = _modules_by_name(ref_modules)
+    results = []
+    for name in sorted(set(ours) | set(reference)):
+        if name not in ours:
+            results.append(Result("details.module", name, "diff", "our=absent ref=present"))
+            continue
+        if name not in reference:
+            results.append(Result("details.module", name, "diff", "our=present ref=absent"))
+            continue
+        our_metrics = _module_metrics(ours[name])
+        ref_metrics = _module_metrics(reference[name])
+        for kind in ("screenshot", "text", "needle"):
+            status = "report" if kind == "screenshot" else ("ok" if our_metrics[kind] == ref_metrics[kind] else "diff")
+            delta = our_metrics[kind] - ref_metrics[kind]
+            detail = f"our={our_metrics[kind]} ref={ref_metrics[kind]} delta={delta:+d}"
+            results.append(Result(f"details.{kind}", name, status, detail))
+        for field in sorted(our_metrics["fields"] ^ ref_metrics["fields"]):
+            ours_present = field in our_metrics["fields"]
+            results.append(
+                Result(
+                    "details.fields",
+                    f"{name}/{field}",
+                    "diff",
+                    f"our={'present' if ours_present else 'absent'} ref={'absent' if ours_present else 'present'}",
+                )
+            )
+    return results
+
+
+def _status_text(value: Any) -> str:
+    return "present" if _present(value) else (f"status={value}" if value is not None else "absent")
+
+
+def _present(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value == 200
+    if isinstance(value, str):
+        return value.lower() in {"200", "ok", "present", "true"}
+    return False
+
+
+def check_thumbnails(
+    our_modules: list[dict[str, Any]],
+    ref_modules: list[dict[str, Any]],
+    our_thumbs: dict[str, Any],
+    ref_thumbs: dict[str, Any],
+) -> list[Result]:
+    """Require every screenshot of our job to be served as a thumbnail."""
+    names = _screenshots(our_modules)
+    ref_names = set(_screenshots(ref_modules))
+    results = []
+    for name in names:
+        our_status = our_thumbs.get(name)
+        if _present(our_status):
+            continue
+        ref_status = ref_thumbs.get(name)
+        suffix = " (reference has it)" if name in ref_names and _present(ref_status) else ""
+        results.append(
+            Result(
+                "thumbnails.status",
+                name,
+                "diff",
+                f"our={_status_text(our_status)} ref={_status_text(ref_status)}{suffix}",
+            )
+        )
+    return results or [Result("thumbnails.status", "all", "ok", f"checked={len(names)}")]
+
+
+def check_artifacts(our_artifacts: dict[str, Any], ref_artifacts: dict[str, Any]) -> list[Result]:
+    """Compare presence of the artifacts openQA workers upload for every job."""
+    results = []
+    for name in ARTIFACTS:
+        ours = _present(our_artifacts.get(name))
+        reference = _present(ref_artifacts.get(name))
+        results.append(
+            Result(
+                "artifacts.presence",
+                name,
+                "ok" if ours == reference else "diff",
+                f"our={'present' if ours else 'absent'} ref={'present' if reference else 'absent'}",
+            )
+        )
+    return results
+
+
+def check_vars(our_vars: dict[str, Any], ref_vars: dict[str, Any]) -> list[Result]:
+    """Compare the key sets of the two vars.json files."""
+    our_keys = set(our_vars)
+    ref_keys = set(ref_vars)
+    results = [
+        Result("vars.keys", key, "diff", "our=present ref=absent") for key in sorted(our_keys - ref_keys)
+    ]
+    results.extend(Result("vars.keys", key, "diff", "our=absent ref=present") for key in sorted(ref_keys - our_keys))
+    return results or [Result("vars.keys", "all", "ok", f"common={len(our_keys)}")]
+
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise JobDiffError(f"cannot read {path}: {error}") from error
+
+
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(_read_text(path))
+    except json.JSONDecodeError as error:
+        raise JobDiffError(f"invalid JSON in {path}: {error}") from error
+
+
+def _load_fixture(directory: Path) -> Snapshot:
+    details = extract_details(_read_json(directory / "details.json"))
+    return Snapshot(
+        job_id=directory.name,
+        job={},
+        details=details,
+        log=_read_text(directory / "autoinst-log.txt"),
+        variables=_read_json(directory / "vars.json"),
+        thumbs=_read_json(directory / "thumbs.json"),
+        artifacts=_read_json(directory / "artifacts.json"),
+    )
+
+
+def _fetch_live(job_id: str, host: str) -> Snapshot:
+    fetcher = Fetcher(host)
+    job = fetcher.json(f"/api/v1/jobs/{job_id}")
+    details = extract_details(fetcher.json(f"/api/v1/jobs/{job_id}/details"))
+    thumbs = {
+        name: fetcher.head(f"/tests/{job_id}/images/thumb/{quote(name, safe='')}") for name in _screenshots(details)
+    }
+    artifacts = {
+        name: fetcher.head(f"/tests/{job_id}/file/{quote(name, safe='')}") for name in ARTIFACTS
+    }
+    return Snapshot(
+        job_id=job_id,
+        job=job,
+        details=details,
+        log=fetcher.text(f"/tests/{job_id}/file/autoinst-log.txt"),
+        variables=fetcher.json(f"/tests/{job_id}/file/vars.json"),
+        thumbs=thumbs,
+        artifacts=artifacts,
+    )
+
+
+def load_snapshot(job_id: str, host: str, fixtures: Path | None, side: str) -> Snapshot:
+    """Load one job from the API or from a fixture directory."""
+    return _load_fixture(fixtures / side) if fixtures is not None else _fetch_live(job_id, host)
+
+
+def load_allowlist(path: Path | None) -> dict[str, set[str]]:
+    """Load accepted differences as check name to key names."""
+    if path is None:
+        return {}
+    data = _read_json(path)
+    if not isinstance(data, dict):
+        raise JobDiffError(f"{path} must contain an object mapping check names to keys")
+    allowed = {}
+    for check, entries in data.items():
+        if isinstance(entries, dict):
+            entries = list(entries)
+        elif isinstance(entries, str):
+            entries = [entries]
+        if not isinstance(entries, list):
+            raise JobDiffError(f"{path}: {check} must map to a list, object or string")
+        allowed[str(check)] = {str(entry) for entry in entries}
+    return allowed
+
+
+def _is_allowed(allowed: dict[str, set[str]], result: Result) -> bool:
+    return result.key in allowed.get(result.check, set())
+
+
+def compare(our: Snapshot, ref: Snapshot) -> list[Result]:
+    """Run every differential check against the two snapshots."""
+    results = compare_logs(our.log, ref.log)
+    results.extend(compare_details(our.details, ref.details))
+    results.extend(check_thumbnails(our.details, ref.details, our.thumbs, ref.thumbs))
+    results.extend(check_artifacts(our.artifacts, ref.artifacts))
+    results.extend(check_vars(our.variables, ref.variables))
+    return results
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the command line parser."""
+    parser = argparse.ArgumentParser(
+        description="Compare an openQA job with a reference job of the same scenario.",
+        epilog=(
+            "Fixture directories contain <DIR>/our and <DIR>/ref, each with details.json, "
+            "autoinst-log.txt, vars.json, thumbs.json and artifacts.json."
+        ),
+    )
+    parser.add_argument("--our", required=True, metavar="JOB", help="job id to check")
+    parser.add_argument("--ref", required=True, metavar="JOB", help="reference job id")
+    parser.add_argument("--host", default="https://openqa.opensuse.org", help="openQA host URL")
+    parser.add_argument("--strict", action="store_true", help="exit 1 on any unexplained difference")
+    parser.add_argument("--allow", type=Path, metavar="FILE", help="JSON allowlist of check names and keys")
+    parser.add_argument("--fixtures", type=Path, metavar="DIR", help="read snapshots from DIR instead of the API")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the checker and return its process exit code."""
+    args = build_parser().parse_args(argv)
+    try:
+        allowed = load_allowlist(args.allow)
+        our = load_snapshot(args.our, args.host, args.fixtures, "our")
+        ref = load_snapshot(args.ref, args.host, args.fixtures, "ref")
+    except JobDiffError as error:
+        print(f"job-diff: {error}", file=sys.stderr)
+        return 2
+    unexplained = []
+    for result in compare(our, ref):
+        if result.status == "diff" and _is_allowed(allowed, result):
+            print(result.line("allowed"))
+        else:
+            print(result.line())
+            if result.status == "diff":
+                unexplained.append(result)
+    if unexplained:
+        print(f"Result: {len(unexplained)} unexplained difference(s)")
+    else:
+        print("Result: matches reference")
+    return 1 if args.strict and unexplained else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
