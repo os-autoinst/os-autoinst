@@ -5,8 +5,21 @@
 from __future__ import annotations
 
 import inspect
+from contextvars import ContextVar, Token
 
-__all__ = ["log_call", "update_line_number"]
+__all__ = ["log_call", "reset_step_frames", "set_step_frames", "update_line_number"]
+
+_step_frames: ContextVar[list[str] | None] = ContextVar("step_frames", default=None)
+
+
+def set_step_frames(frames: list[str] | None) -> Token[list[str] | None]:
+    """Bind the caller chain the Perl host captured for the current RPC call."""
+    return _step_frames.set(frames)
+
+
+def reset_step_frames(token: Token[list[str] | None]) -> None:
+    """Restore the caller chain that was bound before the current RPC call."""
+    _step_frames.reset(token)
 
 
 def _current_frames() -> list[str]:
@@ -31,11 +44,16 @@ def update_line_number() -> None:
     current_test = getattr(autotest, "current_test", None)
     if current_test is None or not getattr(current_test, "script", None):
         return
+    frames = _step_frames.get()
+    if frames is None:
+        frames = _current_frames()
+    if not frames:
+        return
     category = getattr(current_test, "category", None) or "-"
     name = getattr(current_test, "name", None) or "-"
     count = (getattr(current_test, "test_count", 0) or 0) + 1
     step_info = f"[step:{category},{name},{count}]"
-    log.logger.emit("debug", [f"{step_info} " + " -> ".join(_current_frames())])
+    log.logger.emit("debug", [f"{step_info} " + " -> ".join(frames)])
 
 
 def _format_params(items: list[object]) -> str:

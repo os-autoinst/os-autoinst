@@ -131,7 +131,7 @@ def test_log_call_shapes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     current.name = None
     current.test_count = None
     monkeypatch.setattr(autotest, "current_test", current)
-    vars.set_var("CASEDIR", str(tmp_path))
+    vars.set_var("CASEDIR", str(Path(__file__).resolve().parents[1]))
 
     log.log_call("single", fname="testapi::single")
     log.log_call("key", "value", "odd", fname="testapi::pair")

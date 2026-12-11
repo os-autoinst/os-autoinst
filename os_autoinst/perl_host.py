@@ -13,7 +13,7 @@ import textwrap
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from os_autoinst import perl_forwarders
+from os_autoinst import log_call, perl_forwarders
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -80,8 +80,18 @@ RUNNER = textwrap.dedent(
 
     sub rpc_call ($module, $func, $args, $named = undef) {
         my ($positional, $split_named) = defined $named ? ($args, $named) : _split_args(@$args);
+        my $casedir = $ENV{OS_AUTOINST_CASEDIR} // '';
+        my @step_frames;
+        for (my $i = 10; $i > 0; $i--) {
+            my (undef, $filename, $line, $subroutine) = caller $i;
+            next unless length $casedir && defined $filename && index($filename, $casedir) >= 0;
+            (my $short = $filename) =~ s{\Q$casedir\E/?}{};
+            my $frame = "$short:$line";
+            $frame .= " called $subroutine" if $subroutine;
+            push @step_frames, $frame;
+        }
         return _roundtrip({cmd => 'call', module => $module, func => $func,
-                args => $positional, named => $split_named});
+                args => $positional, named => $split_named, step_frames => \@step_frames});
     }
 
     sub loadtest ($script, @args) {
@@ -302,6 +312,7 @@ class PerlHost:
         env = dict(os.environ)
         env["OS_AUTOINST_PERL_HOST_FD"] = str(child_sock.fileno())
         env["OS_AUTOINST_PERL_HOST_FORWARDERS"] = ",".join(perl_forwarders.FORWARDER_MODULES)
+        env["OS_AUTOINST_CASEDIR"] = str(self.casedir or "")
         self.process = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
             cmd,
             env=env,
@@ -513,6 +524,8 @@ class PerlHost:
 
     def _call_reply(self, message: dict[str, object]) -> dict[str, object]:
         """Dispatch one test API call and build the reply payload."""
+        frames = message.get("step_frames")
+        token = log_call.set_step_frames([str(frame) for frame in frames] if isinstance(frames, list) else None)
         try:
             ret = self._dispatch_call(
                 str(message["module"]),
@@ -522,6 +535,8 @@ class PerlHost:
             )
         except Exception as err:  # ruff: ignore[blind-except]
             return {"ret": None, "error": f"{type(err).__name__}: {err}"}
+        finally:
+            log_call.reset_step_frames(token)
         return {"ret": ret}
 
     def _loadtest_reply(self, message: dict[str, object]) -> dict[str, object]:
