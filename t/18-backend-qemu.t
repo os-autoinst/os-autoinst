@@ -268,6 +268,26 @@ subtest qemu_huge_pages_option => sub {
     delete $bmwqemu::vars{QEMU_HUGE_PAGES_PATH};
 };
 
+subtest qemu_append_option => sub {
+    is_deeply [backend::qemu::qemu_append_params('append console=ttyS0')], [['append', 'console=ttyS0', no_quotes => 1]],
+      'value of append option kept as one parameter';
+    is_deeply [backend::qemu::qemu_append_params('append root=/dev/sda append=2')],
+      [['append', 'root=/dev/sda append=2', no_quotes => 1]], 'text after a second append kept';
+    is_deeply [backend::qemu::qemu_append_params('append')], [['append']], 'bare append kept';
+    is_deeply [backend::qemu::qemu_append_params('append  console=ttyS0')], [['append', 'console=ttyS0', no_quotes => 1]],
+      'extra whitespace not part of the value';
+    is_deeply [backend::qemu::qemu_append_params('device virtio-blk,logappend=on -smp 2')],
+      [['device', 'virtio-blk,logappend=on'], ['smp', '2']], 'option mentioning append in its value not rewritten';
+
+    my $previous = $bmwqemu::vars{QEMU_APPEND};
+    my $cmdline = qemu_cmdline(QEMU_APPEND => 'append root=/dev/sda quiet -device virtio-blk,logappend=on');
+    like $cmdline, qr/-append root=\/dev\/sda quiet/, 'append option with multi-word value on the command line';
+    unlike $cmdline, qr/-append '/, 'append value not quoted';
+    like $cmdline, qr/-device virtio-blk,logappend=on/, 'option whose value contains append on the command line';
+    unlike $cmdline, qr/-append =on/, 'no stray append option on the command line';
+    $bmwqemu::vars{QEMU_APPEND} = $previous;
+};
+
 my $runcmd;
 $backend_mock->redefine(runcmd => sub (@cmd) { $runcmd = join ' ', @cmd });
 

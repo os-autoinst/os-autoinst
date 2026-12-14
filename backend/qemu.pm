@@ -716,6 +716,16 @@ sub _profile_has ($self, $cap) {
     return grep { $_ eq $cap } @{$self->{hwprofile}->{provides} // []};
 }
 
+sub qemu_append_params ($append) {
+    my @params;
+    for my $param (split / -/, $append) {
+        $param =~ s/\s+$//;
+        # an option taking a value, e.g. 'append console=ttyS0', keeps its value
+        push @params, $param =~ /^append\s+(.*)$/s ? ['append', $1, no_quotes => 1] : [split ' ', $param];
+    }
+    return @params;
+}
+
 ## no critic (Subroutines::ProhibitExcessComplexity)
 sub start_qemu ($self) {
     my $vars = \%bmwqemu::vars;
@@ -1097,8 +1107,7 @@ sub start_qemu ($self) {
     # Add parameters from QEMU_APPEND var, if any.
     # The first item will have '-' prepended to it.
     if ($vars->{QEMU_APPEND}) {
-        # Split multiple options, if needed
-        sp(split ' ') for split / -/, $vars->{QEMU_APPEND};
+        sp(@$_) for qemu_append_params($vars->{QEMU_APPEND});
     }
 
     create_virtio_console_fifo();
