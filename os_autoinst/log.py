@@ -40,8 +40,8 @@ def _color(name: str) -> str:
 
 
 def _now() -> str:
-    """Return local ISO8601 timestamp with offset and microseconds."""
-    return dt.datetime.now().astimezone().isoformat(timespec="microseconds")
+    """Return the UTC ISO8601 timestamp with microseconds and a ``Z`` suffix."""
+    return dt.datetime.now(dt.UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def format_line(level: str, *items: object) -> str:

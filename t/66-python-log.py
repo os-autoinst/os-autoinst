@@ -1,6 +1,7 @@
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+import datetime as dt
 import os
 import re
 from pathlib import Path
@@ -77,7 +78,7 @@ def test_golden_lines_match_perl_oracle(
     _run_perl_to_file(PERL_ORACLE, perl_log)
 
     assert _normalize(py_log.read_text(encoding="utf-8")) == _normalize(perl_log.read_text(encoding="utf-8"))
-    timestamp = r"\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}(?:[+-]\d\d:\d\d|Z)\] \[debug\] \[pid:\d+\] "
+    timestamp = r"\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z\] \[debug\] \[pid:\d+\] "
     assert re.match(timestamp, py_log.read_text(encoding="utf-8"))
     assert re.match(timestamp, perl_log.read_text(encoding="utf-8"))
     assert bool("\x1b[" in py_log.read_text(encoding="utf-8")) is (disabled_var is None)
@@ -91,7 +92,7 @@ def test_diag_writes_to_stderr_by_default(capsys: pytest.CaptureFixture[str]) ->
         log.logger.path = None
     err = capsys.readouterr().err
     assert "to stderr" in err
-    assert re.match(r"^\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}[+-]\d\d:\d\d\] \[debug\] \[pid:\d+\] ", err)
+    assert re.match(r"^\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z\] \[debug\] \[pid:\d+\] ", err)
 
 
 def test_init_logger_targets_testresults_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,3 +124,14 @@ def test_default_fname_uses_caller(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 def test_diag_requires_input() -> None:
     with pytest.raises(RuntimeError, match="missing input"):
         log.diag()
+
+
+def test_timestamp_is_utc_with_microseconds_and_z_suffix() -> None:
+    match = re.match(r"\[([^\]]+)\]", log.format_line("debug", "plain"))
+    assert match
+    stamp = match.group(1)
+
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z", stamp)
+    parsed = dt.datetime.fromisoformat(stamp)
+    assert parsed.tzinfo == dt.UTC
+    assert parsed.strftime("%Y-%m-%dT%H:%M:%S.%fZ") == stamp
