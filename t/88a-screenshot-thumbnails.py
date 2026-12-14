@@ -15,7 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from os_autoinst import basetest, core, vars  # ruff: ignore[module-import-not-at-top-of-file]
+from os_autoinst import basetest, core, testapi_screen, vars  # ruff: ignore[module-import-not-at-top-of-file]
 
 SCENE = ROOT / "t/data/bootmenu.test.png"
 WIDTH = 1024
@@ -83,4 +83,17 @@ def test_save_backend_screenshot_keeps_raw_bytes_and_adds_thumbnail(tmp_path: Pa
 
     assert screenshot_path.read_bytes() == raw
     assert png_color_type(screenshot_path) == 2
+    assert_thumbnail(screenshot_path)
+
+
+def test_screen_record_raw_path_keeps_bytes_and_adds_thumbnail(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    with screenshot() as image:
+        assert image.write(source)
+    raw = source.read_bytes()
+    screenshot_path = tmp_path / "bootloader-1.png"
+
+    testapi_screen._write_screenshot({"screenshot": "bootloader-1.png"}, base64.b64encode(raw).decode())
+
+    assert screenshot_path.read_bytes() == raw
     assert_thumbnail(screenshot_path)

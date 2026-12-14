@@ -137,6 +137,16 @@ class Image:
             return False
         return self.write_thumbnail(target)
 
+    @classmethod
+    def write_bytes_with_thumbnail(cls, path: str | Path, raw: bytes) -> None:
+        """Write raw encoded bytes unchanged and the thumbnail that belongs next to them."""
+        target = Path(path)
+        target.write_bytes(raw)
+        image = cls.read(target)
+        if image is not None:
+            with image:
+                image.write_thumbnail(target)
+
     def write_thumbnail(self, path: str | Path) -> bool:
         """Write only the 45-pixel-high thumbnail that belongs next to ``path``."""
         target = Path(path)
