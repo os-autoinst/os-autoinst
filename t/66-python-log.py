@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from os_autoinst import log
+from os_autoinst import autotest, basetest, log, testapi_records
 
 PERL = "/usr/bin/perl"
 
@@ -135,3 +135,36 @@ def test_timestamp_is_utc_with_microseconds_and_z_suffix() -> None:
     parsed = dt.datetime.fromisoformat(stamp)
     assert parsed.tzinfo == dt.UTC
     assert parsed.strftime("%Y-%m-%dT%H:%M:%S.%fZ") == stamp
+
+
+@pytest.mark.parametrize(
+    ("module", "expected"),
+    [
+        ("os_autoinst.testapi", "testapi"),
+        ("os_autoinst.testapi_input", "testapi"),
+        ("os_autoinst.autotest", "autotest"),
+        ("custom.module", "custom.module"),
+    ],
+)
+def test_caller_module_is_shortened_like_perl(module: str, expected: str) -> None:
+    assert log._short_module(module) == expected  # ruff: ignore[private-member-access]
+
+
+def test_call_log_names_the_testapi_module(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "call.log"
+    monkeypatch.setattr(log, "logger", type(log.logger)(target))
+    monkeypatch.setattr(autotest, "current_test", None)
+
+    testapi_records.record_soft_failure("flake")
+
+    assert "<<< testapi::record_soft_failure(reason='flake')" in target.read_text(encoding="utf-8")
+
+
+def test_result_log_names_the_basetest_module(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "result.log"
+    monkeypatch.setattr(log, "logger", type(log.logger)(target))
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda *_args, **_kwargs: {})
+
+    basetest.BaseTest("boot").verify_sound_image("missing.png", "boot")
+
+    assert ">>> basetest::verify_sound_image: failed to find boot" in target.read_text(encoding="utf-8")

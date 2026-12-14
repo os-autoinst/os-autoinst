@@ -52,11 +52,19 @@ def format_line(level: str, *items: object) -> str:
     return f"[{_now()}] [{level}] [pid:{os.getpid()}] {body}\n"
 
 
+def _short_module(module: str) -> str:
+    """Return the caller package as Perl names it, with the API modules collapsed to ``testapi``."""
+    prefix, _, rest = module.partition(".")
+    if not rest or prefix != "os_autoinst":
+        return module
+    return "testapi" if rest.startswith("testapi") else rest
+
+
 def _caller_name() -> str:
     """Return module::name of the caller's caller."""
     caller = inspect.stack(context=0)[2]
     module = caller.frame.f_globals.get("__name__", "")
-    return f"{module}::{caller.function}"
+    return f"{_short_module(module)}::{caller.function}"
 
 
 class _Logger:
