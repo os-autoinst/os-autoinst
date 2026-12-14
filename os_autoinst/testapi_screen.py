@@ -104,7 +104,7 @@ def _report_timeout(mustmatch: object, check: int, timeout: float, rsp: dict[str
 
 def _write_screenshot(detail: object, image: object = None) -> None:
     """Write a recorded screen's image, or the backend's last one, under its result name."""
-    from os_autoinst import autotest  # ruff: ignore[import-outside-top-level]
+    from os_autoinst import autotest, core  # ruff: ignore[import-outside-top-level]
     from os_autoinst.basetest import result_dir  # ruff: ignore[import-outside-top-level]
 
     if not isinstance(detail, dict) or not detail.get("screenshot"):
@@ -117,7 +117,7 @@ def _write_screenshot(detail: object, image: object = None) -> None:
         rsp = autotest.query_isotovideo("backend_last_screenshot_data")
         data = rsp.get("image") if isinstance(rsp, dict) else None
     if data:
-        path.write_bytes(base64.b64decode(str(data)))
+        core.Image.write_bytes_with_thumbnail(path, base64.b64decode(str(data)))
 
 
 def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int) -> dict[str, object] | None:

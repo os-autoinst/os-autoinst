@@ -139,13 +139,7 @@ def serialize_match(candidate: dict[str, object]) -> dict[str, object]:
 
 def _save_backend_screenshot(filename: str, rsp: dict[str, object]) -> None:
     """Decode and write screenshot bytes to result dir."""
-    raw = base64.b64decode(str(rsp["image"]))
-    fn = result_dir() / filename
-    fn.write_bytes(raw)
-    image = core.Image.read(fn)
-    if image is not None:
-        with image:
-            image.write_thumbnail(fn)
+    core.Image.write_bytes_with_thumbnail(result_dir() / filename, base64.b64decode(str(rsp["image"])))
 
 
 class BaseTest:
