@@ -138,8 +138,10 @@ def serialize_match(candidate: dict[str, object]) -> dict[str, object]:
 
 
 def _save_backend_screenshot(filename: str, rsp: dict[str, object]) -> None:
-    """Decode and write screenshot bytes to result dir."""
-    core.Image.write_bytes_with_thumbnail(result_dir() / filename, base64.b64decode(str(rsp["image"])))
+    """Decode backend screenshot bytes into a PNG and its thumbnail."""
+    path = result_dir() / filename
+    if not core.Image.write_encoded_with_thumbnail(path, base64.b64decode(str(rsp["image"]))):
+        log.fctwarn(f"Could not decode screenshot {filename}, kept the raw bytes")
 
 
 class BaseTest:

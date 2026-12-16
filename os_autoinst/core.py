@@ -138,14 +138,15 @@ class Image:
         return self.write_thumbnail(target)
 
     @classmethod
-    def write_bytes_with_thumbnail(cls, path: str | Path, raw: bytes) -> None:
-        """Write raw encoded bytes unchanged and the thumbnail that belongs next to them."""
+    def write_encoded_with_thumbnail(cls, path: str | Path, raw: bytes) -> bool:
+        """Write encoded bytes as a real PNG with its thumbnail, or the raw bytes when undecodable."""
         target = Path(path)
-        target.write_bytes(raw)
-        image = cls.read(target)
-        if image is not None:
-            with image:
-                image.write_thumbnail(target)
+        image = decode(raw)
+        if image is None:
+            target.write_bytes(raw)
+            return False
+        with image:
+            return image.write_with_thumbnail(target)
 
     def write_thumbnail(self, path: str | Path) -> bool:
         """Write only the 45-pixel-high thumbnail that belongs next to ``path``."""
@@ -222,3 +223,16 @@ class Image:
     def __del__(self) -> None:
         """Release the image when it is garbage collected."""
         self.close()
+
+
+def decode(raw: bytes) -> Image | None:
+    """Decode PNG, PPM or JPEG bytes, or return None when they cannot be decoded."""
+    if not raw:
+        return None
+    with tempfile.NamedTemporaryFile(suffix=".image", delete=False) as handle:
+        handle.write(raw)
+        path = Path(handle.name)
+    try:
+        return Image.read(path)
+    finally:
+        path.unlink(missing_ok=True)

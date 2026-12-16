@@ -116,8 +116,8 @@ def _write_screenshot(detail: object, image: object = None) -> None:
     if not data:
         rsp = autotest.query_isotovideo("backend_last_screenshot_data")
         data = rsp.get("image") if isinstance(rsp, dict) else None
-    if data:
-        core.Image.write_bytes_with_thumbnail(path, base64.b64decode(str(data)))
+    if data and not core.Image.write_encoded_with_thumbnail(path, base64.b64decode(str(data))):
+        log.fctwarn(f"Could not decode screenshot {path.name}, kept the raw bytes")
 
 
 def _check_or_assert(mustmatch: object, check: int, timeout: float, no_wait: int) -> dict[str, object] | None:

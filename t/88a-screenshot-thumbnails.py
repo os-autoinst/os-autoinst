@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # ruff: file-ignore[builtin-import-shadowing, private-member-access]
 
-"""Screenshot thumbnails land in ``.thumbs`` like the legacy ``write_with_thumbnail``."""
+"""Backend screenshot bytes become real PNGs with the ``.thumbs`` entry openQA serves."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from os_autoinst import basetest, core, testapi_screen, vars  # ruff: ignore[module-import-not-at-top-of-file]
+from os_autoinst import basetest, core, log, testapi_screen, vars  # ruff: ignore[module-import-not-at-top-of-file]
 
 SCENE = ROOT / "t/data/bootmenu.test.png"
 WIDTH = 1024
@@ -55,6 +55,19 @@ def assert_thumbnail(path: Path) -> None:
         assert (thumbnail.width, thumbnail.height) == (THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
 
 
+def ppm_bytes() -> bytes:
+    """Return backend-style PPM bytes for the 1024x768 screenshot."""
+    with screenshot() as image:
+        return image.ppm_data()
+
+
+def warnings(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Capture ``log.fctwarn`` calls."""
+    messages: list[str] = []
+    monkeypatch.setattr(log, "fctwarn", messages.append)
+    return messages
+
+
 def test_write_with_thumbnail_keeps_full_image_and_writes_scaled_thumbnail(tmp_path: Path) -> None:
     path = tmp_path / "shot.png"
     with screenshot() as image:
@@ -72,28 +85,45 @@ def test_write_with_thumbnail_reports_a_failed_full_write(tmp_path: Path) -> Non
     assert not (tmp_path / ".thumbs").exists()
 
 
-def test_save_backend_screenshot_keeps_raw_bytes_and_adds_thumbnail(tmp_path: Path) -> None:
-    source = tmp_path / "source.png"
-    with screenshot() as image:
-        assert image.write(source)
-    raw = source.read_bytes()
+def test_save_backend_screenshot_decodes_ppm_into_png_and_thumbnail(tmp_path: Path) -> None:
     screenshot_path = tmp_path / "005.png"
 
-    basetest._save_backend_screenshot("005.png", {"image": base64.b64encode(raw).decode()})
+    basetest._save_backend_screenshot("005.png", {"image": base64.b64encode(ppm_bytes()).decode()})
 
-    assert screenshot_path.read_bytes() == raw
     assert png_color_type(screenshot_path) == 2
+    with core.Image.read(screenshot_path) as full:
+        assert (full.width, full.height) == (WIDTH, HEIGHT)
     assert_thumbnail(screenshot_path)
 
 
-def test_screen_record_raw_path_keeps_bytes_and_adds_thumbnail(tmp_path: Path) -> None:
-    source = tmp_path / "source.png"
-    with screenshot() as image:
-        assert image.write(source)
-    raw = source.read_bytes()
+def test_save_backend_screenshot_warns_and_keeps_undecodable_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    messages = warnings(monkeypatch)
+
+    basetest._save_backend_screenshot("005.png", {"image": base64.b64encode(b"not an image").decode()})
+
+    assert (tmp_path / "005.png").read_bytes() == b"not an image"
+    assert any("005.png" in message for message in messages)
+    assert not (tmp_path / ".thumbs").exists()
+
+
+def test_write_screenshot_decodes_ppm_into_png_and_thumbnail(tmp_path: Path) -> None:
     screenshot_path = tmp_path / "bootloader-1.png"
 
-    testapi_screen._write_screenshot({"screenshot": "bootloader-1.png"}, base64.b64encode(raw).decode())
+    testapi_screen._write_screenshot({"screenshot": "bootloader-1.png"}, base64.b64encode(ppm_bytes()).decode())
 
-    assert screenshot_path.read_bytes() == raw
+    assert png_color_type(screenshot_path) == 2
+    with core.Image.read(screenshot_path) as full:
+        assert (full.width, full.height) == (WIDTH, HEIGHT)
     assert_thumbnail(screenshot_path)
+
+
+def test_write_screenshot_warns_and_keeps_undecodable_bytes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    messages = warnings(monkeypatch)
+
+    testapi_screen._write_screenshot({"screenshot": "bootloader-1.png"}, base64.b64encode(b"not an image").decode())
+
+    assert (tmp_path / "bootloader-1.png").read_bytes() == b"not an image"
+    assert any("bootloader-1.png" in message for message in messages)
+    assert not (tmp_path / ".thumbs").exists()
