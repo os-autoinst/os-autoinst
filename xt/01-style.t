@@ -7,7 +7,9 @@ use Test::Most;
 use FindBin '$Bin';
 chdir "$Bin/..";
 
-plan skip_all => 'not in a git repository' if (not -e "$Bin/../.git");
+my $in_git = qx{git rev-parse --is-inside-work-tree 2>/dev/null};
+chomp $in_git;
+plan skip_all => 'not in a git repository or git not installed' unless $? == 0 && $in_git eq 'true';
 
 ok system(qq{git grep -I -l 'Copyright \((C)\|(c)\|©\)' ':!COPYING' ':!external/'}) != 0, 'No redundant copyright character';
 ok system(qq{git grep -I -l 'This program is free software.*if not, see <http://www.gnu.org/licenses/' ':!COPYING' ':!external/' ':!xt/01-style.t'}) != 0, 'No verbatim licenses in source files';
