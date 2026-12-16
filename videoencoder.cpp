@@ -53,6 +53,7 @@ video.
 #include <sys/time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cassert>
 #include <csignal>
 #include <cstdio>
@@ -116,41 +117,33 @@ static unsigned char clamp(int d)
 
 using namespace cv;
 
-void rgb_to_yuv(Mat* image, th_ycbcr_buffer ycbcr, int xres, int yres)
+static void rgb_to_yuv(const Mat& image, th_ycbcr_buffer ycbcr)
 {
-    unsigned int x;
-    unsigned int y;
+    const int frame_w = ycbcr[0].width;
+    const int frame_h = ycbcr[0].height;
+    unsigned char* yuv_y = ycbcr[0].data;
+    unsigned char* yuv_u = ycbcr[1].data;
+    unsigned char* yuv_v = ycbcr[2].data;
 
-    unsigned long yuv_w;
-
-    unsigned char* yuv_y;
-    unsigned char* yuv_u;
-    unsigned char* yuv_v;
-
-    unsigned long w, h;
-    w = yuv_w = xres;
-    /* Must hold: yuv_h >= h */
-    h = yres;
-
-    yuv_w = ycbcr[0].width;
-
-    yuv_y = ycbcr[0].data;
-    yuv_u = ycbcr[1].data;
-    yuv_v = ycbcr[2].data;
+    /*The encoder requires the whole (padded) frame. The encoder itself only
+      reads the picture but keeping the padding initialized avoids handing
+      uninitialized data to it, so replicate the last row and column.*/
 
     /*This ignores gamma and RGB primary/whitepoint differences.
    It also isn't terribly fast (though a decent compiler will
    strength-reduce the division to a multiplication). */
 
-    for (y = 0; y < h; y++) {
-        for (x = 0; x < w; x++) {
-            unsigned char b = image->data[image->channels() * (image->cols * y + x) + 0];
-            unsigned char g = image->data[image->channels() * (image->cols * y + x) + 1];
-            unsigned char r = image->data[image->channels() * (image->cols * y + x) + 2];
+    for (int y = 0; y < frame_h; y++) {
+        const unsigned char* row = image.ptr(std::min(y, image.rows - 1));
+        for (int x = 0; x < frame_w; x++) {
+            const unsigned char* px = row + image.channels() * std::min(x, image.cols - 1);
+            const unsigned char b = px[0];
+            const unsigned char g = px[1];
+            const unsigned char r = px[2];
 
-            yuv_y[x + y * yuv_w] = clamp((65481 * r + 128553 * g + 24966 * b + 4207500) / 255000);
-            yuv_u[x + y * yuv_w] = clamp((-33488 * r - 65744 * g + 99232 * b + 29032005) / 225930);
-            yuv_v[x + y * yuv_w] = clamp((157024 * r - 131488 * g - 25536 * b + 45940035) / 357510);
+            yuv_y[x + y * frame_w] = clamp((65481 * r + 128553 * g + 24966 * b + 4207500) / 255000);
+            yuv_u[x + y * frame_w] = clamp((-33488 * r - 65744 * g + 99232 * b + 29032005) / 225930);
+            yuv_v[x + y * frame_w] = clamp((157024 * r - 131488 * g - 25536 * b + 45940035) / 357510);
         }
     }
 }
@@ -216,19 +209,24 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    int w = xres;
-    int h = yres;
+    const int w = xres;
+    const int h = yres;
+    /*Theora requires the encoded frame to be a multiple of 16. libtheora
+      before 1.2.0 additionally requires the input buffer to span the whole
+      encoded frame instead of only the picture.*/
+    const int frame_w = (w + 15) & ~15;
+    const int frame_h = (h + 15) & ~15;
     th_ycbcr_buffer ycbcr;
 
-    ycbcr[0].width = w;
-    ycbcr[0].height = h;
-    ycbcr[0].stride = w;
-    ycbcr[1].width = w;
-    ycbcr[1].stride = ycbcr[1].width;
-    ycbcr[1].height = h;
-    ycbcr[2].width = ycbcr[1].width;
-    ycbcr[2].stride = ycbcr[1].stride;
-    ycbcr[2].height = ycbcr[1].height;
+    ycbcr[0].width = frame_w;
+    ycbcr[0].height = frame_h;
+    ycbcr[0].stride = frame_w;
+    ycbcr[1].width = frame_w;
+    ycbcr[1].stride = frame_w;
+    ycbcr[1].height = frame_h;
+    ycbcr[2].width = frame_w;
+    ycbcr[2].stride = frame_w;
+    ycbcr[2].height = frame_h;
 
     ycbcr[0].data = (unsigned char*)malloc(ycbcr[0].stride * ycbcr[0].height);
     ycbcr[1].data = (unsigned char*)malloc(ycbcr[1].stride * ycbcr[1].height);
@@ -237,8 +235,8 @@ int main(int argc, char* argv[])
     ogg_uint32_t keyframe_frequency = 64;
 
     th_info_init(&ti);
-    ti.frame_width = ((w + 15) >> 4) << 4;
-    ti.frame_height = ((h + 15) >> 4) << 4;
+    ti.frame_width = frame_w;
+    ti.frame_height = frame_h;
     ti.pic_width = w;
     ti.pic_height = h;
     ti.pic_x = 0;
@@ -373,7 +371,7 @@ int main(int argc, char* argv[])
             }
 
             if (output_video)
-                rgb_to_yuv(&last_frame_image, ycbcr, xres, yres);
+                rgb_to_yuv(last_frame_image, ycbcr);
 
         } else if (line[0] == 'R') {
             // Just repeat the last frame
