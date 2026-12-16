@@ -395,7 +395,10 @@ int main(int argc, char* argv[])
     // send last frame
     if (ogg_fp) {
         th_encode_ctl(td, TH_ENCCTL_SET_DUP_COUNT, &repeat, sizeof(repeat));
-        theora_write_frame(ycbcr, 1);
+        if (theora_write_frame(ycbcr, 1)) {
+            fprintf(stderr, "Encoding error.\n");
+            exit(1);
+        }
     }
     th_encode_free(td);
     free(ycbcr[0].data);
