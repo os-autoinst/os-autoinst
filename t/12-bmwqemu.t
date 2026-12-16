@@ -254,6 +254,34 @@ subtest '_get_storage_stats' => sub {
     like $available, qr/^\d+$/, 'returns numeric available storage';
 };
 
+subtest 'asset_path' => sub {
+    my $pooldir = tempdir(CLEANUP => 1);
+    my $assetdir = tempdir(CLEANUP => 1);
+    local $bmwqemu::vars{ASSETDIR} = $assetdir;
+    my $asset_subdir = path($assetdir, 'other')->make_path;
+    $asset_subdir->child('cached.pm')->spew('from asset directory');
+    path($pooldir, 'cached.pm')->spew('from pool directory');
+    path($pooldir, 'pool-only.pm')->spew('from pool directory');
+    my $cwd = Cwd::getcwd;
+    chdir $pooldir or die "Unable to change into $pooldir: $!";
+    is bmwqemu::asset_path('other', 'cached.pm')->slurp, 'from pool directory', 'pool copy preferred over legacy asset directory';
+    is bmwqemu::asset_path('other', 'pool-only.pm')->slurp, 'from pool directory', 'asset found only in the pool directory';
+    path($pooldir, 'sub')->make_path->child('nested.pm')->spew('from pool subdirectory');
+    is bmwqemu::asset_path('other', 'sub/nested.pm')->to_string, "$assetdir/other/sub/nested.pm",
+      'names with a path separator are not treated as pool assets';
+    chdir $cwd or die "Unable to change back to $cwd: $!";
+    is bmwqemu::asset_path('other', 'cached.pm')->to_string, "$assetdir/other/cached.pm",
+      'legacy asset directory used outside of the pool directory';
+    is bmwqemu::asset_path('other', 'missing.pm')->to_string, "$assetdir/other/missing.pm",
+      'candidate path returned for a missing asset';
+};
+
+subtest 'asset_path without ASSETDIR' => sub {
+    local $bmwqemu::vars{ASSETDIR} = undef;
+    is bmwqemu::asset_path('other', 'missing.pm')->to_string, 'other/missing.pm',
+      'candidate stays relative when ASSETDIR is not set';
+};
+
 done_testing;
 
 END {

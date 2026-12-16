@@ -117,11 +117,10 @@ sub get_asset ($self) {
     my $asset_type = $self->param('assettype');
     return $self->reply->not_found unless _is_allowed_path($asset_name) && _is_allowed_path($asset_type);
 
-    # check for the asset within the current working directory because the worker cache will store it here; otherwise
-    # fallback to $bmwqemu::vars{ASSETDIR} for legacy setups (see poo#70723)
+    # prefer the asset in the current working directory where the worker cache stores it;
+    # fallback to the legacy shared asset directory (see poo#70723)
     my $relpath = $self->param('relpath');
-    my $path = path($asset_name);
-    $path = path($bmwqemu::vars{ASSETDIR}, $asset_type, $asset_name) unless -f $path;
+    my $path = bmwqemu::asset_path($asset_type, $asset_name);
     if (defined $relpath) {
         return $self->reply->not_found unless _is_allowed_path($relpath);
         $path = $path->child($relpath);
