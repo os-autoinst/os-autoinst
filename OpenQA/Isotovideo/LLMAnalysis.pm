@@ -12,6 +12,8 @@ use Mojo::File qw(path);
 use Text::ParseWords;
 
 use constant MAX_PAYLOAD_SIZE => 8000;
+use constant ANALYSIS_MODULE => 'llm_failure_analysis';
+use constant ANALYSIS_MODULE_SCRIPT => 'other/llm_failure_analysis.pm';
 
 sub _get_file_tail ($filename, $result_dir, $max_lines) {
     my $file = $filename;
@@ -23,13 +25,15 @@ sub _get_file_tail ($filename, $result_dir, $max_lines) {
 }
 
 sub gather_context ($result_dir) {
-    my @failed_tests;
+    my (@failed_tests, @failed_modules);
     for my $res_file (glob "$result_dir/result-*.json") {
         my $json = eval { decode_json(path($res_file)->slurp) };
         next unless $json && ($json->{result} // '') eq 'fail';
         my $name = $json->{name};
-        ($name) = $res_file =~ /result-(.*)\.json$/ unless $name;
+        my ($module) = $res_file =~ /result-(.*)\.json$/;
+        ($name) = ($module) unless $name;
         push @failed_tests, $name if $name;
+        push @failed_modules, $module if $module;
     }
     return undef unless @failed_tests;
     my $failed_str = join ', ', @failed_tests;
@@ -37,6 +41,7 @@ sub gather_context ($result_dir) {
     my $serial_tail = _get_file_tail('serial0', $result_dir, 100);
     my $context = {
         failed_tests => $failed_str,
+        failed_modules => \@failed_modules,
         log_tail => $log_tail,
         serial_tail => $serial_tail,
         distri => $bmwqemu::vars{DISTRI} || 'unknown',
@@ -109,6 +114,24 @@ sub query_llm_cmd ($prompt, $cmd) {
     return $out || $err || 'Error: Command produced no output.';
 }
 
+sub _register_analysis_module ($result_dir, $failed_module) {
+    # openQA displays only results of modules that are part of the job's test order,
+    # so announce the analysis as an extra test result from a module that is already
+    # part of it and openQA registers the analysis module retroactively
+    my $result_file = path($result_dir, "result-$failed_module.json");
+    my $failed_result = eval { decode_json($result_file->slurp) };
+    return unless ref $failed_result eq 'HASH';
+    my $extra_tests = $failed_result->{extra_test_results} //= [];
+    return if grep { ($_->{name} // '') eq ANALYSIS_MODULE } @$extra_tests;
+    push @$extra_tests, {
+        name => ANALYSIS_MODULE,
+        category => 'other',
+        script => ANALYSIS_MODULE_SCRIPT,
+        flags => {},
+    };
+    bmwqemu::save_json_file($failed_result, $result_file);
+}
+
 sub run ($result_dir) {
     my $context = gather_context($result_dir);
     return unless $context;
@@ -125,6 +148,18 @@ sub run ($result_dir) {
     }
     path("$result_dir/llm-failure-analysis.txt")->spew($output);
     bmwqemu::diag("LLM Analysis:\n$output\nSaved to $result_dir/llm-failure-analysis.txt");
+    my $analysis_result = {
+        name => ANALYSIS_MODULE,
+        result => 'ok',
+        details => [{
+                title => 'LLM analysis',
+                result => 'none',
+                text => 'llm-failure-analysis.txt',
+        }],
+    };
+    bmwqemu::save_json_file($analysis_result, "$result_dir/result-" . ANALYSIS_MODULE . '.json');
+    my $failed_modules = $context->{failed_modules};
+    _register_analysis_module($result_dir, $failed_modules->[0]) if $failed_modules && @$failed_modules;
 }
 
 1;
