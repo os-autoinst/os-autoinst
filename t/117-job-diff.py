@@ -455,3 +455,31 @@ def test_head_returns_error_status_without_raising(job_server):
     host, _requests = job_server
 
     assert job_diff.Fetcher(host).head("/missing") == 404
+
+
+def test_fetcher_sends_user_agent_and_accept_headers():
+    headers = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            headers.append(self.headers)
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        host = f"http://127.0.0.1:{server.server_address[1]}"
+        job_diff.Fetcher(host).request("GET", "/tests/42/file/vars.json")
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert headers[0].get("User-Agent") == "os-autoinst-job-diff/1"
+    assert headers[0].get("Accept") == "*/*"

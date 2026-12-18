@@ -80,7 +80,7 @@ class Fetcher:
     def request(self, method: str, path: str) -> tuple[int, bytes]:
         """Return status and body for one request, including HTTP error statuses."""
         url = f"{self.host}{path}"
-        request = Request(url, method=method, headers={"User-Agent": "os-autoinst-job-diff/1"})
+        request = Request(url, method=method, headers={"User-Agent": "os-autoinst-job-diff/1", "Accept": "*/*"})
         try:
             with urlopen(request, timeout=self.timeout) as response:  # noqa: S310
                 return response.status, response.read()
