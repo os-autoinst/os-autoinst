@@ -133,6 +133,14 @@ subtest 'Execution routing' => sub {
 
     $mock_llm->redefine(gather_context => sub { return undef });
     ok !OpenQA::Isotovideo::LLMAnalysis::run($bmwqemu::result_dir), 'Early return if no context';
+
+    my $unicode = "Analyse: \x{00e4}\x{2026}";
+    $mock_llm->redefine(gather_context => sub { return {distri => 'D'} });
+    $mock_llm->redefine(query_llm_api => sub { return $unicode });
+    delete $bmwqemu::vars{LLM_FAILURE_ANALYSIS_CMD};
+    OpenQA::Isotovideo::LLMAnalysis::run($bmwqemu::result_dir);
+    is path($bmwqemu::result_dir)->child('llm-failure-analysis.txt')->slurp('UTF-8'), $unicode,
+      'Non-ASCII analysis output written as UTF-8 without warnings';
 };
 
 done_testing;
