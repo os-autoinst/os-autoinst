@@ -136,8 +136,9 @@ RUNNER = textwrap.dedent(
         close $fh;
         my $vars = main::rpc_call('testapi', 'get_var', ['ENABLE_MODERN_PERL_FEATURES']);
         my $strict = $vars->{ret} ? 'use Mojo::Base -strict, -signatures;' : '';
+        # A required file inherits no pragmas from its caller, so the eval must not inherit RUNNER's strict.
         my $code = "package $name;\nuse lib '$dir';\nno warnings FATAL => 'all';\nuse warnings;\n"
-          . "$strict\n# line 1 $path\n$module";
+          . "no strict;\n$strict\n# line 1 $path\n$module";
         {
             local $SIG{__WARN__};
             local $SIG{__DIE__};
