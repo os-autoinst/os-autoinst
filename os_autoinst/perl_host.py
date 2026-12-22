@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from os_autoinst import log_call, perl_forwarders
+from os_autoinst import vars as autoinst_vars
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -29,6 +30,9 @@ RUNNER = textwrap.dedent(
     use IO::Handle;
     use JSON::PP;
     use OpenQA::Isotovideo::Interface;
+    use bmwqemu;
+
+    bmwqemu::load_vars();
 
     open(my $sock, "+<&=$ENV{OS_AUTOINST_PERL_HOST_FD}") or die "open socket: $!";
     $sock->autoflush(1);
@@ -193,6 +197,11 @@ RUNNER = textwrap.dedent(
                 my $test = $class->can('new') ? $class->new() : bless {}, $class;
                 $ret = $test->can('post_fail_hook') ? $test->post_fail_hook() : 1;
             }
+            elsif ($req->{cmd} eq 'sync_vars') {
+                my $vars = $req->{vars} // {};
+                $bmwqemu::vars{$_} = $vars->{$_} for keys %$vars;
+                $ret = 1;
+            }
             else {
                 $status = 'unknown command';
                 $message = $req->{cmd};
@@ -321,6 +330,16 @@ class PerlHost:
         )
         child_sock.close()
         self.sock = host_sock
+        self._sync_vars()
+
+    def _sync_vars(self) -> None:
+        """Mirror the Python runtime variables into the Perl child's %bmwqemu::vars."""
+        self.request({"cmd": "sync_vars", "vars": _json_safe(autoinst_vars.to_dict())})
+
+    def _request_with_vars(self, command: dict[str, object]) -> dict[str, object]:
+        """Push the current runtime variables so Perl test code reads the Python state."""
+        self._sync_vars()
+        return self.request(command)
 
     def _dispatch_call(
         self,
@@ -555,29 +574,34 @@ class PerlHost:
         path = Path(main_path)
         if path.is_file():
             path = path.resolve()
-        return self.request({"cmd": "load_main", "path": str(path)})
+        return self._request_with_vars({"cmd": "load_main", "path": str(path)})
 
     def load_module(self, script: str) -> dict[str, object]:
         """Load and compile one Perl test module in the child."""
-        return self.request({"cmd": "load_module", "script": script})
+        return self._request_with_vars({"cmd": "load_module", "script": script})
 
     def run_module(self, class_name: str, run_args: object = None, script: str | None = None) -> dict[str, object]:
         """Instantiate and run one test module class in the Perl child."""
-        return self.request({"cmd": "run_module", "class": class_name, "run_args": run_args, "script": script})
+        return self._request_with_vars({
+            "cmd": "run_module",
+            "class": class_name,
+            "run_args": run_args,
+            "script": script,
+        })
 
     def post_fail_hook(self, class_name: str, script: str | None = None) -> dict[str, object]:
         """Run post_fail_hook of one test module class in the Perl child."""
-        return self.request({"cmd": "post_fail_hook", "class": class_name, "script": script})
+        return self._request_with_vars({"cmd": "post_fail_hook", "class": class_name, "script": script})
 
     def test_flags(self, class_name: str, script: str | None = None) -> dict[str, object]:
         """Return the test flags of one Perl test module."""
-        response = self.request({"cmd": "test_flags", "class": class_name, "script": script})
+        response = self._request_with_vars({"cmd": "test_flags", "class": class_name, "script": script})
         flags = response.get("ret")
         return flags if isinstance(flags, dict) else {}
 
     def is_applicable(self, class_name: str, script: str | None = None) -> bool:
         """Ask one Perl test module whether it applies to this job."""
-        response = self.request({"cmd": "is_applicable", "class": class_name, "script": script})
+        response = self._request_with_vars({"cmd": "is_applicable", "class": class_name, "script": script})
         if response.get("status") == "error":
             msg = f"error on {script or class_name}: {response.get('message')}"
             raise RuntimeError(msg)
