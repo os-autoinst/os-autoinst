@@ -12,7 +12,6 @@ from os_autoinst.backend.svirt_commands import CommandMixin
 from os_autoinst.backend.virt import VirtBackend
 
 if TYPE_CHECKING:
-    from os_autoinst.backend.svirt_ssh import SshChannel, SshSession
     from os_autoinst.console.registry import ConsoleRegistry
 
 __all__ = ["SPVM_CONSOLE", "SPVM_CONSOLE_CLASS", "SpvmBackend"]
@@ -47,14 +46,6 @@ class SpvmBackend(CommandMixin, VirtBackend):
         vars_dict = variables if variables is not None else {}
         _variable(vars_dict, "WORKER_HOSTNAME")
         super().__init__(vars_dict, registry=registry)
-        self._cached_ssh_connections: dict[str, SshSession] = {}
-        self._serial_ssh: SshSession | None = None
-        self._serial_channel: SshChannel | None = None
-
-    @staticmethod
-    def get_ssh_credentials(*_args: object) -> dict[str, object]:
-        """Return no implicit credentials; run_cmd passes them explicitly."""
-        return {}
 
     def do_start_vm(self, *_args: object) -> dict[str, object]:
         """Truncate the serial file and register the only console, as the Perl does."""

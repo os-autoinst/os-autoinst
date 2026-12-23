@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 
 from os_autoinst import log
 from os_autoinst.backend.errors import BackendError
-from os_autoinst.backend.svirt_commands import MASKED_ARG_VALUE, SERIAL_TERMINAL_LOG_PATH, CommandMixin
+from os_autoinst.backend.ssh_connection import MASKED_ARG_VALUE
+from os_autoinst.backend.svirt_commands import SERIAL_TERMINAL_LOG_PATH, CommandMixin
 from os_autoinst.backend.svirt_ssh import (
     DEFAULT_SSH_PORT,
     SSH_COMMAND_TIMEOUT_S,
@@ -72,9 +73,6 @@ class SvirtBackend(VmMixin, CommandMixin, VirtBackend):
         super().__init__(vars_dict, registry=registry)
         self.need_delete_log = False
         self._ssh_credentials: dict[str, dict[str, object]] = {}
-        self._cached_ssh_connections: dict[str, SshSession] = {}
-        self._serial_ssh: SshSession | None = None
-        self._serial_channel: SshChannel | None = None
 
     @property
     def vmm_family(self) -> str:

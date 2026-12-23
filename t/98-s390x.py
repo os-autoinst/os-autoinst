@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import pytest
+import svirt_ssh_fakes
+from svirt_ssh_fakes import FakeSSHClient
 
 from os_autoinst.backend.base import Backend
 from os_autoinst.backend.errors import BackendError
@@ -130,3 +132,39 @@ def test_stop_vm_deactivates_the_x3270_console_and_leaves_bootloader_and_worker_
     assert backend.current_console is None
     assert bootloader.disabled is False
     assert worker.disabled is False
+
+
+def test_generic_ssh_connection_uses_the_explicit_credentials(monkeypatch):
+    svirt_ssh_fakes.install(monkeypatch)
+    backend = make_backend({"WORKER_HOSTNAME": "localhost"})
+    backend.new_ssh_connection(hostname="zvm.example.com", password="s3cret", username="linux", port=2222)
+    hostname, options = FakeSSHClient.last.connection
+    assert hostname == "zvm.example.com"
+    assert options["username"] == "linux"
+    assert options["password"] == "s3cret"
+    assert options["port"] == 2222
+    backend.close_ssh_connections()
+    assert FakeSSHClient.last.closed is False
+
+
+def test_generic_ssh_connection_defaults_to_root_on_port_22(monkeypatch):
+    svirt_ssh_fakes.install(monkeypatch)
+    backend = make_backend({"WORKER_HOSTNAME": "localhost"})
+    backend.new_ssh_connection(hostname="zvm.example.com")
+    _hostname, options = FakeSSHClient.last.connection
+    assert options["username"] == "root"
+    assert options["password"] is None
+    assert options["port"] == 22
+
+
+def test_generic_ssh_connection_keeps_a_cached_connection_open(monkeypatch):
+    svirt_ssh_fakes.install(monkeypatch)
+    backend = make_backend({"WORKER_HOSTNAME": "localhost"})
+    first = backend.new_ssh_connection(hostname="zvm.example.com", password="pw", keep_open=True)
+    second = backend.new_ssh_connection(hostname="zvm.example.com", password="pw", keep_open=True)
+    assert second is first
+    assert FakeSSHClient.last.transport.channel.closed is True
+    backend.close_ssh_connections()
+    assert FakeSSHClient.last.closed is True
+    third = backend.new_ssh_connection(hostname="zvm.example.com", password="pw", keep_open=True)
+    assert third is not first

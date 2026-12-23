@@ -15,7 +15,6 @@ from os_autoinst.backend.virt import VirtBackend
 from os_autoinst.console.serial_terminal import LIBSSH2_ERROR_EAGAIN
 
 if TYPE_CHECKING:
-    from os_autoinst.backend.svirt_ssh import SshChannel, SshSession
     from os_autoinst.console.registry import ConsoleRegistry
 
 __all__ = ["CONSOLE_CLASS", "CONSOLE_NAME", "DEFAULT_USERNAME", "PvmHmcBackend"]
@@ -41,14 +40,6 @@ class PvmHmcBackend(CommandMixin, VirtBackend):
             msg = "Need variable HMC_MACHINE_NAME"
             raise BackendError(msg)
         super().__init__(vars_dict, registry=registry)
-        self._cached_ssh_connections: dict[str, SshSession] = {}
-        self._serial_ssh: SshSession | None = None
-        self._serial_channel: SshChannel | None = None
-
-    @staticmethod
-    def get_ssh_credentials(_domain: str = "default") -> dict[str, object]:
-        """Return no default credentials; run_cmd carries the HMC_* ones explicitly."""
-        return {}
 
     def do_start_vm(self, *_args: object) -> dict[str, object]:
         """Truncate the serial file and register the powerhmc-ssh console."""

@@ -28,6 +28,7 @@ from os_autoinst.backend.errors import (
 )
 from os_autoinst.backend.screenshot import ScreenshotBackend
 from os_autoinst.backend.serial import SerialBackend
+from os_autoinst.backend.ssh_connection import SshConnectionMixin
 from os_autoinst.console.registry import ConsoleRegistry
 
 # The backend process owns three responsibilities that would otherwise be
@@ -55,7 +56,7 @@ SEARCH_REFERENCE_WIDTH = 1024
 DEFAULT_MATCH_LEVEL = 96
 
 
-class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend, ConsoleBackend):
+class Backend(SshConnectionMixin, AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend, ConsoleBackend):
     """The backend process: command dispatch, capture loop and console access."""
 
     def __new__(
@@ -133,6 +134,7 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
         self._wait_still_screen: dict[str, object] | None = None
         self._postponed_cmd_token: str | None = None
         self._encoder_write_offset: dict[int, int] = {}
+        self.init_ssh_connections()
         self.console_registry = registry if registry is not None else ConsoleRegistry({}, variables=self.variables)
 
     def resume_vm(self, _args: dict[str, object] | None = None) -> object:
@@ -368,6 +370,7 @@ class Backend(AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend,
             self.do_stop_vm()
             self.started = False
         self._stop_video_encoder()
+        self.close_ssh_connections()
         self.close_pipes(_closeall=True)
 
     def start_encoder(self) -> None:
