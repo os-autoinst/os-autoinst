@@ -164,6 +164,8 @@ class VNCFramebufferMixin:
             if encoding > 0 and width * height == 0:
                 continue
             image = self._apply_rectangle(encoding, (x, y, width, height), image)
+            if encoding == ENC_LAST_RECT:
+                break
         return number_of_rectangles
 
     def _pixel_format(self) -> int:

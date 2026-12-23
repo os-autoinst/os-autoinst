@@ -14,6 +14,7 @@ from vnc_helpers import DATA, make_vnc, rectangle, update_message
 
 from os_autoinst.console.vnc import VNC, VNCProtocolError, _native
 from os_autoinst.console.vnc_constants import (
+    ENC_LAST_RECT,
     ENC_RAW,
     IKVM_ENC_AST2100,
     IKVM_ENC_RGB555,
@@ -164,6 +165,16 @@ def test_receive_update_pseudo_encodings_and_delegation(monkeypatch: pytest.Monk
 
     client = make_vnc(update_message(rectangle(0, 0, 0, 0, 7), rectangle(0, 0, 0, 0, -224))[1:])
     assert client._receive_update() == 2
+
+
+def test_receive_update_stops_reading_at_last_rect_despite_larger_count():
+    trailing = rectangle(0, 0, 1, 1, ENC_RAW)
+    client = make_vnc(
+        b"\x00\x00\x03" + rectangle(0, 0, 0, 0, 7) + rectangle(0, 0, 0, 0, ENC_LAST_RECT),
+        trailing,
+    )
+    assert client._receive_update() == 3
+    assert client.socket.chunks == [trailing]
 
 
 def test_receive_zrle_success_and_errors():
