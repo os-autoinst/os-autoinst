@@ -438,7 +438,9 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
     "testapi": ModuleSpec(
         exports=TESTAPI_EXPORTS,
         subs=tuple(
-            name for name in (*TESTAPI_EXPORTS, *TESTAPI_SUBS, "is_serial_terminal") if name != "select_console"
+            name
+            for name in (*TESTAPI_EXPORTS, *TESTAPI_SUBS, "is_serial_terminal")
+            if name not in ("select_console", "console")
         ),
         export_ok=("is_serial_terminal",),
         export_vars=("$realname", "$username", "$password", "$serialdev", "%cmd"),
@@ -454,6 +456,15 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
         block_form=frozenset({"wait_screen_change", "assert_screen_change"}),
         object_methods=NEEDLE_OBJECT_METHODS,
         extra=(
+            "sub console ($testapi_console = undef) {\n"
+            "    $testapi_console ||= current_console();\n"
+            "    bmwqemu::log_call(testapi_console => $testapi_console);\n"
+            "    if (!exists $testapi_console_proxies{$testapi_console}) {\n"
+            "        require backend::console_proxy;\n"
+            "        $testapi_console_proxies{$testapi_console} = backend::console_proxy->new($testapi_console);\n"
+            "    }\n"
+            "    return $testapi_console_proxies{$testapi_console};\n"
+            "}\n"
             "sub select_console {\n"
             "    my ($console, @args) = @_;\n"
             "    my $response = _rpc('select_console', $console, @args);\n"
@@ -489,7 +500,10 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
             "    _rpc('assert_screen_change', @rpc);\n"
             "}\n" + DISTRI_RPC + _distribution_proxy()
         ),
-        prelude=("\nour $distri;\n\nuse constant DEFAULT_MAX_INTERVAL => 250;\nuse constant DEFAULT_TIMEOUT => 90;\n"),
+        prelude=(
+            "\nour $distri;\nour %testapi_console_proxies;\n\n"
+            "use constant DEFAULT_MAX_INTERVAL => 250;\nuse constant DEFAULT_TIMEOUT => 90;\n"
+        ),
     ),
     "autotest": ModuleSpec(
         export_ok=("loadtest", "query_isotovideo", "$selected_console", "$last_milestone_console"),

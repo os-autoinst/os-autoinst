@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from os_autoinst import perl_forwarders, perl_host
+from os_autoinst import perl_forwarders, perl_host, testapi_console
 from os_autoinst.backend import perl_compat, svirt
 from os_autoinst.isotovideo import command_handler
 
@@ -78,6 +78,39 @@ LIFECYCLE_PM = textwrap.dedent(
         my $scalar = $proxy->screenshot;
         my @list = $proxy->list;
         return {scalar => $scalar, list => join(',', @list)};
+    }
+    1;
+    """
+).lstrip()
+
+CONSOLE_PROXY_PM = textwrap.dedent(
+    """
+    package console_proxy_user;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub run ($self) {
+        my $proxy = testapi::console('x3270');
+        die 'testapi::console did not return a backend::console_proxy'
+          unless ref $proxy eq 'backend::console_proxy';
+        $proxy->sequence_3270('ENTER');
+        die 'testapi::console did not cache the proxy for x3270'
+          unless testapi::console('x3270') == $proxy;
+        return {console => 'x3270'};
+    }
+    1;
+    """
+).lstrip()
+
+CURRENT_CONSOLE_PM = textwrap.dedent(
+    """
+    package current_console_user;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub run ($self) {
+        testapi::console()->screenshot;
+        return 1;
     }
     1;
     """
@@ -225,6 +258,50 @@ def test_console_exception_reaches_perl(tmp_path: Path) -> None:
         host.close()
     assert response["status"] == "error"
     assert "console exploded" in str(response["message"])
+
+
+def test_testapi_console_returns_a_cached_proxy_for_a_named_console(tmp_path: Path) -> None:
+    backend = FakeBackend()
+    command_handler.set_backend(backend)
+    (tmp_path / "console_proxy_user.pm").write_text(CONSOLE_PROXY_PM, encoding="utf-8")
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.load_module("console_proxy_user.pm")["status"] == "ok"
+        response = host.run_module("console_proxy_user")
+    finally:
+        host.close()
+    assert response["status"] == "ok", response.get("message")
+    assert backend.console_calls == [
+        {"console": "x3270", "function": "sequence_3270", "args": ["ENTER"], "wantarray": False}
+    ]
+
+
+def test_testapi_console_defaults_to_the_current_console(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = FakeBackend()
+    command_handler.set_backend(backend)
+    monkeypatch.setattr(testapi_console, "_current_console", "root-console")  # ruff: ignore[private-member-access]
+    (tmp_path / "current_console_user.pm").write_text(CURRENT_CONSOLE_PM, encoding="utf-8")
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.load_module("current_console_user.pm")["status"] == "ok"
+        response = host.run_module("current_console_user")
+    finally:
+        host.close()
+    assert response["status"] == "ok", response.get("message")
+    assert backend.console_calls == [
+        {"console": "root-console", "function": "screenshot", "args": [], "wantarray": False}
+    ]
+
+
+def test_testapi_console_is_generated_once_and_no_longer_forwarded() -> None:
+    source = perl_forwarders.render("testapi")
+    assert source.count("sub console ") == 1
+    assert "_rpc('console'," not in source
+    assert "our %testapi_console_proxies;" in source
+    assert "sub current_console " in source
+    assert "sub select_console " in source
 
 
 def test_missing_backend_method_and_module_attribute_fail_loudly() -> None:
