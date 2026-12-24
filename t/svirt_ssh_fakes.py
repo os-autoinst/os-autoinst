@@ -23,7 +23,7 @@ class FakeParamikoChannel:
         self.pty_requested = False
         self.write_closed = False
         self.closed = False
-        self.eof = False
+        self.eof_received = False
 
     def gettimeout(self):
         return self.timeout
@@ -50,7 +50,7 @@ class FakeParamikoChannel:
             raise self.read_error
         if self.read_timeout:
             raise TimeoutError
-        self.eof = True
+        self.eof_received = True
         return b""
 
     def recv_ready(self):

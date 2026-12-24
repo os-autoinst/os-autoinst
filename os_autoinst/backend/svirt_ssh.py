@@ -89,7 +89,7 @@ class SshChannel:
 
     def eof(self) -> bool:
         """Return whether the remote side closed the channel."""
-        return self._channel.eof
+        return bool(self._channel.eof_received)
 
     def exit_status(self) -> int:
         """Wait for and return the command exit status."""

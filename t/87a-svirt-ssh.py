@@ -110,7 +110,7 @@ def test_ssh_channel_operations():
     assert channel.read2() == ("out", "err")
     assert channel.read2() is None
     assert not channel.read(16)
-    assert inner.eof is True
+    assert inner.eof_received is True
     assert channel.eof() is True
     assert channel.exit_status() == 7
 
@@ -139,3 +139,13 @@ def test_ssh_channel_operations():
     assert session._channels == [broken]
     assert broken.read(16) is None
     assert not session._channels
+
+
+def test_ssh_channel_eof_uses_paramiko_eof_received_without_removed_eof_attribute():
+    inner = FakeParamikoChannel()
+    channel = SshChannel(inner)
+
+    assert not hasattr(inner, "eof")
+    assert channel.eof() is False
+    inner.eof_received = True
+    assert channel.eof() is True
