@@ -35,6 +35,11 @@ ERR_RECLAIM = (
 )
 RECLAIM_WAIT_ATTEMPT = 2
 RECLAIM_GIVE_UP_ATTEMPT = 3
+# x3270 4.5 reports a successful Wait while the screen stays unchanged, e.g.
+# after Clear. Back off instead of hammering the emulator until output arrives
+# or the deadline expires.
+UNCHANGED_CAPTURE_BACKOFF = 0.05
+UNCHANGED_CAPTURE_BACKOFF_MAX = 0.5
 
 STATUS_NAMES = (
     # keyboard_state: U unlocked, L locked, E operator error.
@@ -108,6 +113,16 @@ class ExpectArgs:
     timeout: float
     output_delim: str | re.Pattern[str] | None
     delete_lines: str | re.Pattern[str] | None
+
+
+@dataclass
+class ExpectState:
+    """The mutable progress of one expect_3270 call."""
+
+    result: list[str]
+    start_time: float
+    screen: tuple[str, ...] | None = None
+    stalled: int = 0
 
 
 class S3270(LocalXvnc):
@@ -199,6 +214,10 @@ class S3270(LocalXvnc):
             terminal_status=out_array.pop(),
             command_output=[line.removeprefix("data: ") for line in out_array],
         )
+        # The emulator separates its response from the previous one with a
+        # blank line, which is no command output and no screen row.
+        while out["command_output"] and not out["command_output"][0]:
+            out["command_output"].pop(0)
         if command_status != "any" and out["command_status"] != command_status:
             msg = f"expected command exit status {command_status}, got {out['command_status']}"
             raise RuntimeError(msg)
@@ -213,7 +232,7 @@ class S3270(LocalXvnc):
             self.backend.capture_screenshot()
         self.send_3270("Clear")
 
-    def _capture_screen(self, args: ExpectArgs) -> tuple[str, bool]:
+    def _capture_screen(self, args: ExpectArgs) -> tuple[str, list[str]]:
         self.send_3270("Snap")
         snap = self.send_3270("Snap(Ascii)")
         command_output = list(snap["command_output"])
@@ -223,26 +242,36 @@ class S3270(LocalXvnc):
 
         if args.delete_lines is not None:
             output_area = [line for line in output_area if not re.search(args.delete_lines, line)]
+        return status_line, output_area
 
-        we_had_new_output = bool(output_area)
-        if we_had_new_output:
-            self.raw_expect_queue.extend(output_area)
-        log.diag("expect_3270 queue content:\n\t" + "\n\t".join(self.raw_expect_queue))
-        return status_line, we_had_new_output
+    @staticmethod
+    def _track_screen_progress(state: ExpectState, status_line: str, output_area: list[str]) -> None:
+        signature = (status_line, *output_area)
+        if signature != state.screen:
+            state.screen = signature
+            state.stalled = 0
+            return
+        state.stalled += 1
+        # x3270 4.5 reports Wait success for a screen that never changes, so
+        # sleeping keeps the emulator responsive and the loop rate bounded.
+        exponent = min(state.stalled - 1, 4)
+        _sleep(min(UNCHANGED_CAPTURE_BACKOFF * 2**exponent, UNCHANGED_CAPTURE_BACKOFF_MAX))
 
-    def _wait_for_expected_status(
-        self, result: list[str], start_time: float, status_line: str, args: ExpectArgs
-    ) -> bool:
-        elapsed_time = _time() - start_time
+    @staticmethod
+    def _timeout_error(result: list[str], expected_status: str | re.Pattern[str]) -> RuntimeError:
+        return RuntimeError(f"expect_3270: timed out.\n  waiting for {expected_status!r}\n  last output:\n{result!r}")
+
+    def _wait_for_expected_status(self, state: ExpectState, status_line: str, args: ExpectArgs) -> bool:
+        elapsed_time = _time() - state.start_time
         if elapsed_time < args.timeout and self.wait_output(args.timeout - elapsed_time):
             return True
 
-        result.extend(self.raw_expect_queue)
+        state.result.extend(self.raw_expect_queue)
         self.raw_expect_queue.clear()
         msg = (
             "expect_3270: timed out waiting for 'expected_status'.\n"
             f"  waiting for {args.expected_status!r}\n"
-            f"  last output:\n{result!r}"
+            f"  last output:\n{state.result!r}"
             f"{status_line}"
         )
         raise RuntimeError(msg)
@@ -255,18 +284,22 @@ class S3270(LocalXvnc):
                 return True
         return False
 
-    def _wait_for_more_output(self, result: list[str], start_time: float, args: ExpectArgs) -> bool:
-        elapsed_time = _time() - start_time
+    def _wait_for_more_output(self, state: ExpectState, args: ExpectArgs) -> bool:
+        elapsed_time = _time() - state.start_time
         if elapsed_time > args.timeout or not self.wait_output(args.timeout - elapsed_time):
-            msg = f"expect_3270: timed out.\n  waiting for {args.expected_status!r}\n  last output:\n{result!r}"
-            raise RuntimeError(msg)
+            raise self._timeout_error(state.result, args.expected_status)
         return True
 
-    def _handle_expect_3270_cycle(self, result: list[str], start_time: float, args: ExpectArgs) -> bool:
+    def _handle_expect_3270_cycle(self, state: ExpectState, args: ExpectArgs) -> bool:
         we_had_new_output = False
 
         if self.wait_output():
-            status_line, we_had_new_output = self._capture_screen(args)
+            status_line, output_area = self._capture_screen(args)
+            we_had_new_output = any(output_area)
+            if we_had_new_output:
+                self.raw_expect_queue.extend(output_area)
+                log.diag("expect_3270 queue content:\n\t" + "\n\t".join(self.raw_expect_queue))
+            self._track_screen_progress(state, status_line, output_area)
 
             # A full buffer means there is more pending output: redraw and grab it.
             if re.search(args.buffer_full, status_line):
@@ -274,7 +307,7 @@ class S3270(LocalXvnc):
                 return True
 
             if not re.search(args.expected_status, status_line):
-                return self._wait_for_expected_status(result, start_time, status_line, args)
+                return self._wait_for_expected_status(state, status_line, args)
 
             if not re.search(args.buffer_ready, status_line):
                 msg = "status line must match 'buffer_ready'"
@@ -282,18 +315,18 @@ class S3270(LocalXvnc):
 
         # No host output is pending; the queue may still hold earlier output.
         if args.output_delim is None:
-            result.extend(self.raw_expect_queue)
+            state.result.extend(self.raw_expect_queue)
             self.raw_expect_queue.clear()
             return False
 
-        if self._drain_until_delimiter(result, args.output_delim):
+        if self._drain_until_delimiter(state.result, args.output_delim):
             return False
 
         # The queue is empty. Clear the screen if the last grab produced output
         # so the next grab does not repeat those lines.
         if we_had_new_output:
             self.ensure_screen_update()
-        return self._wait_for_more_output(result, start_time, args)
+        return self._wait_for_more_output(state, args)
 
     def expect_3270(  # ruff: ignore[too-many-arguments]  # Perl API: expect_3270($self, %arg) carries seven keys
         self,
@@ -327,18 +360,17 @@ class S3270(LocalXvnc):
             output_delim=output_delim,
             delete_lines=delete_lines,
         )
-        result: list[str] = []
-        start_time = _time()
-        while self._handle_expect_3270_cycle(result, start_time, args):
+        state = ExpectState(result=[], start_time=_time())
+        while self._handle_expect_3270_cycle(state, args):
             pass
-        log.diag("expect_3270 result: " + repr(result))
-        return result
+        log.diag("expect_3270 result: " + repr(state.result))
+        return state.result
 
     def wait_output(self, timeout: float = 0) -> bool:
         """Wait for host output, returning False when the wait timed out."""
         response = self.send_3270(f"Wait({_perl_number(timeout)},Output)", command_status="any")
         output = response["command_output"]
-        if output and re.match(WAIT_TIMED_OUT, str(output[0])):
+        if any(WAIT_TIMED_OUT.match(str(line)) for line in output):
             return False
         if response["command_status"] == "ok":
             return True

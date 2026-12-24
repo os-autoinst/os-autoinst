@@ -48,10 +48,10 @@ def test_send_3270_parses_status_lines_and_strips_data_prefix():
     assert not console.out
 
 
-def test_send_3270_flushes_trailing_newlines_and_accepts_any_status():
+def test_send_3270_drops_leading_blanks_flushes_trailing_newlines_and_accepts_any_status():
     console = make_console()
     console.connection = FakeProcess("")  # type: ignore[assignment]
-    console.out = "line\n\nterminal status\nok\n"
+    console.out = "\n\nline\n\nterminal status\nok\n"
 
     result = console.send_3270("Snap", command_status="any")
 
@@ -255,14 +255,14 @@ def test_wait_output_reports_ok_timeouts_and_changed_responses(monkeypatch: pyte
         console.wait_output()
 
 
-def test_wait_output_rejects_a_timed_out_wait_reported_with_an_ok_status(monkeypatch: pytest.MonkeyPatch):
+def test_wait_output_rejects_a_timed_out_wait_after_a_blank_line(monkeypatch: pytest.MonkeyPatch):
     console = make_console()
 
     monkeypatch.setattr(
         console,
         "send_3270",
         lambda command, command_status: {
-            "command_output": ["Wait(3.5,Output): Timed out"],
+            "command_output": ["", "Wait(3.5,Output): Timed out"],
             "command_status": "ok",
         },
     )
@@ -464,10 +464,14 @@ def test_expect_3270_redraws_while_the_buffer_is_full(monkeypatch: pytest.Monkey
     assert backend.calls == ["request_screen_update", "capture_screenshot"]
 
 
-def test_expect_3270_stops_at_the_output_delimiter(monkeypatch: pytest.MonkeyPatch):
+def test_expect_3270_stops_at_the_output_delimiter_after_a_spurious_empty_capture(monkeypatch: pytest.MonkeyPatch):
     console = make_console()
-    install_expect(monkeypatch, console, [["first", "DELIM", "InputLine", "RUNNING"]], [True])
-
+    install_expect(
+        monkeypatch,
+        console,
+        [["", "InputLine", "RUNNING"], ["first", "DELIM", "InputLine", "RUNNING"]],
+        [True, True, True],
+    )
     assert console.expect_3270(output_delim="DELIM") == ["first", "DELIM"]
 
 
@@ -585,7 +589,10 @@ def test_expect_3270_drains_an_empty_queue_with_the_default_delimiter(monkeypatc
     assert console.expect_3270() == []
 
 
-def test_expect_3270_filters_configured_lines(monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize("delete_lines", [re.compile(r"^--"), "(?^:^--)"])
+def test_expect_3270_filters_configured_lines_including_perl_regex_strings(
+    monkeypatch: pytest.MonkeyPatch, delete_lines: str | re.Pattern[str]
+):
     console = make_console()
     install_expect(
         monkeypatch,
@@ -594,7 +601,7 @@ def test_expect_3270_filters_configured_lines(monkeypatch: pytest.MonkeyPatch):
         [True, False],
     )
 
-    assert console.expect_3270(delete_lines=re.compile(r"^--")) == ["kept"]
+    assert console.expect_3270(delete_lines=delete_lines) == ["kept"]
 
 
 def test_expect_3270_translates_perl_regex_strings(monkeypatch: pytest.MonkeyPatch):
@@ -602,18 +609,6 @@ def test_expect_3270_translates_perl_regex_strings(monkeypatch: pytest.MonkeyPat
     install_expect(monkeypatch, console, [["VM", "InputLine", "VM READ"]], [True])
 
     assert console.expect_3270(buffer_ready="(?^:VM READ)", output_delim="(?^:VM)", timeout=20) == ["VM"]
-
-
-def test_expect_3270_translates_a_perl_delete_lines_regex(monkeypatch: pytest.MonkeyPatch):
-    console = make_console()
-    install_expect(
-        monkeypatch,
-        console,
-        [["-- skipped", "kept", "InputLine", "RUNNING"]],
-        [True, False],
-    )
-
-    assert console.expect_3270(delete_lines="(?^:^--)") == ["kept"]
 
 
 def test_connect_and_login_returns_on_a_clean_login(
