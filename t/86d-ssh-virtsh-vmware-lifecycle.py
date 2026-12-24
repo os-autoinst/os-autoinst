@@ -9,8 +9,10 @@ from pathlib import Path
 
 import pytest
 from svirt_virtsh_fakes import FakeBackend
+from vmware_helpers import RecordingUserAgent
 
-from os_autoinst.console import virsh_vmware_domain
+from os_autoinst import vars as runtime_vars
+from os_autoinst.console import virsh_vmware_domain, vmware_console
 from os_autoinst.console.ssh_virtsh import SshVirtsh, SshVirtshError
 from os_autoinst.console.virsh_vmware_domain import VirshVMwareDomainMixin
 
@@ -22,6 +24,13 @@ VMWARE_VARIABLES = {
     "VMWARE_USERNAME": "vmware-user",
     "VMWARE_PASSWORD": "vmware-password",
 }
+
+
+@pytest.fixture(autouse=True)
+def clean_runtime_vars():
+    runtime_vars.clear_vars()
+    yield
+    runtime_vars.clear_vars()
 
 
 def make_console(backend, **variables):
@@ -91,7 +100,31 @@ def test_define_and_start_prepares_the_vmware_domain():
         assert '<domain type="vmware">' in backend.channel.written[0]
         assert 'port="5901" autoport="no"' in backend.channel.written[0]
         assert console.variables["VIRSH_VM_ID"] == "7"
+        assert runtime_vars.get_var("VIRSH_VM_ID") == "7"
+        assert runtime_vars.get_var("VMWARE_REMOTE_VMM") == console.variables["VMWARE_REMOTE_VMM"]
         assert backend.serial_grab_started == ["openQA-SUT-1"]
+    finally:
+        Path(auth_file).unlink(missing_ok=True)
+
+
+def test_define_and_start_mirrors_the_vm_id_to_the_websocket_console(monkeypatch):
+    backend = FakeBackend()
+    install_virsh(backend)
+    console = make_console(backend)
+    fake = RecordingUserAgent(["", "<url>wss://esx-host/sdk</url>"])
+    monkeypatch.setattr(vmware_console, "_UserAgent", lambda: fake)
+
+    console.define_and_start()
+
+    auth_file, _auth_command = auth_file_of(backend)
+    try:
+        assert console.variables["VIRSH_VM_ID"] == "7"
+        assert runtime_vars.get_var("VIRSH_VM_ID") == "7"
+        helper = vmware_console.VMWare()
+        helper.host = "esx-host"
+        helper.password = "vmware-password"
+        assert helper.get_vmware_wss_url() == ("wss://esx-host/sdk", "vmware_soap_session=session")
+        assert 'type="VirtualMachine">7<' in fake.transactions[1].req.body
     finally:
         Path(auth_file).unlink(missing_ok=True)
 

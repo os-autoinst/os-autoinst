@@ -11,6 +11,7 @@ import re
 import tempfile
 from pathlib import Path
 
+from os_autoinst import vars as runtime_vars
 from os_autoinst.console.virsh_errors import SshVirtshError
 
 DEFAULT_VMWARE_DATASTORE = "datastore1"
@@ -38,7 +39,10 @@ class VirshVMwareDomainMixin:
             "credentials=vmware\n"
             "__END"
         )
-        self.variables["VMWARE_REMOTE_VMM"] = f"-c esx://{username}@{host}/?no_verify=1\\&authfile={auth_file} "
+        self._set_console_variable(
+            "VMWARE_REMOTE_VMM",
+            f"-c esx://{username}@{host}/?no_verify=1\\&authfile={auth_file} ",
+        )
 
     def configure_vmware_vmx(self) -> None:
         """Set the boot delay, NVRAM, hardware version and guest info settings in the VMX file."""
@@ -64,6 +68,11 @@ class VirshVMwareDomainMixin:
             raise SshVirtshError(msg)
         encoded = base64.b64encode(gzip.compress(path.read_bytes())).decode("ascii")
         return re.sub(r"\s+", "", encoded)
+
+    def _set_console_variable(self, name: str, value: object) -> None:
+        """Set a console variable and mirror it into the global runtime variables."""
+        self.variables[name] = value
+        runtime_vars.set_var(name, value)
 
     def _vmware_variable(self, name: str) -> str:
         """Return a required VMware variable."""

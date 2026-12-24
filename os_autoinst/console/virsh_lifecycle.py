@@ -52,6 +52,6 @@ class VirshLifecycleMixin(VirshVMwareDomainMixin):
                 f"{self._masked_xml(str(config))}"
             )
             raise SshVirtshError(msg)
-        self.variables["VIRSH_VM_ID"] = vm_id
+        self._set_console_variable("VIRSH_VM_ID", vm_id)
 
         self.start_serial_grab()
