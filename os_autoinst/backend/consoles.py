@@ -2,7 +2,35 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Console selection and forwarding for the backend process."""
 
+import inspect
+from collections.abc import Callable
+
 from os_autoinst.backend.errors import LegacyConsoleError
+
+
+def _keyword_parameters(func: Callable[..., object]) -> frozenset[str]:
+    """Return the parameter names a Perl caller can pass as named arguments."""
+    try:
+        signature = inspect.signature(func)
+    except (TypeError, ValueError):
+        return frozenset()
+    return frozenset(
+        name
+        for name, parameter in signature.parameters.items()
+        if parameter.kind in {inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY}
+    )
+
+
+def _split_perl_arguments(args: list[object], names: frozenset[str]) -> tuple[list[object], dict[str, object]]:
+    """Split trailing Perl key/value pairs that name method parameters."""
+    count = len(args)
+    for offset in range(count + 1):
+        if (count - offset) % 2:
+            continue
+        keys = range(offset, count, 2)
+        if all(isinstance(args[index], str) and args[index] in names for index in keys):
+            return args[:offset], {str(args[index]): args[index + 1] for index in keys}
+    return args, {}
 
 
 class ConsoleBackend:
@@ -144,7 +172,8 @@ class ConsoleBackend:
         try:
             target = self.console(console_name)
             func = getattr(target, function_name)
-            res = func(*args)
+            positional, named = _split_perl_arguments(args, _keyword_parameters(func))
+            res = func(*positional, **named)
         except Exception as exc:  # ruff: ignore[blind-except]
             return {"exception": f"{wrapped_call}\n{exc}"}
         else:

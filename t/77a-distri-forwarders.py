@@ -14,6 +14,9 @@ import pytest
 
 from os_autoinst import autotest, ipc, perl_forwarders, perl_host, testapi_console
 from os_autoinst.backend import perl_compat, svirt
+from os_autoinst.backend.consoles import ConsoleBackend
+from os_autoinst.console.base import Console
+from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.isotovideo import command_handler
 
 if TYPE_CHECKING:
@@ -194,6 +197,14 @@ class FakeBackend:
         return {"result": "png" if function == "screenshot" else ["first", "second"]}
 
 
+class NamedConsole(Console):
+    """Console whose method accepts only the Perl-style keyword arguments."""
+
+    def expect_named(self, *, buffer_ready, output_delim=None, timeout=7):  # ruff: ignore[no-self-use]
+        """Return the received named arguments in call order."""
+        return [buffer_ready, output_delim, timeout]
+
+
 @pytest.fixture(autouse=True)
 def _reset_backend() -> None:
     previous = command_handler.registered_backend()
@@ -355,6 +366,26 @@ def test_console_call_uses_a_registered_local_backend_instead_of_isotovideo(
     monkeypatch.setattr(autotest, "query_isotovideo", fail_query)
     assert perl_compat.console_call("x3270", "screenshot", [], 0) == "png"
     assert backend.console_calls == [{"console": "x3270", "function": "screenshot", "args": [], "wantarray": False}]
+
+
+def test_console_call_splits_perl_named_arguments_for_the_backend() -> None:
+    registry = ConsoleRegistry(
+        {"named": {"class": "NamedConsole", "args": {}}},
+        classes={"NamedConsole": NamedConsole},
+        env={"OS_AUTOINST_IMPL_CONSOLE_NAMED": "python"},
+    )
+    backend = ConsoleBackend()
+    backend.console_registry = registry
+    command_handler.set_backend(backend)
+
+    result = perl_compat.console_call(
+        "named",
+        "expect_named",
+        ["buffer_ready", "(?^:VM READ)", "output_delim", "(?^:VM)", "timeout", 20],
+        1,
+    )
+
+    assert result == ["(?^:VM READ)", "(?^:VM)", 20]
 
 
 def test_console_call_rejects_a_reply_without_a_console_payload(monkeypatch: pytest.MonkeyPatch) -> None:

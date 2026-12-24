@@ -23,6 +23,15 @@ class DummyConsole(Console):
     def ret_echo(self, *args):
         return list(args)
 
+    def ret_keyword_only(self, *, buffer_ready, output_delim=None, timeout=7):
+        return [buffer_ready, output_delim, timeout]
+
+    def ret_mixed(self, command, *, timeout=7):
+        return [command, timeout]
+
+    def ret_positions(self, command, window_name):
+        return [command, window_name]
+
     def ret_die(self):
         raise RuntimeError("Console explosion")
 
@@ -96,3 +105,35 @@ def test_console_proxy_with_backend():
     # backend_proxy_console_call alias
     alias_res = backend.backend_proxy_console_call({"console": "dummy", "function": "ret_scalar", "args": []})
     assert alias_res == {"result": "scalar_val"}
+
+
+def make_proxy():
+    reg = ConsoleRegistry(
+        {"dummy": {"class": "DummyConsole", "args": {}}},
+        classes={"DummyConsole": DummyConsole},
+        env={"OS_AUTOINST_IMPL_CONSOLE_DUMMY": "python"},
+    )
+    return ConsoleProxy("dummy", backend=FakeBackend(reg))
+
+
+def test_console_proxy_splits_perl_flat_named_arguments():
+    proxy = make_proxy()
+
+    assert proxy.ret_keyword_only("buffer_ready", "(?^:VM READ)", "output_delim", "(?^:VM)", "timeout", 20) == [
+        "(?^:VM READ)",
+        "(?^:VM)",
+        20,
+    ]
+
+
+def test_console_proxy_combines_positional_and_perl_named_arguments():
+    proxy = make_proxy()
+
+    assert proxy.ret_mixed("Connect(localhost)", "timeout", 20) == ["Connect(localhost)", 20]
+
+
+def test_console_proxy_keeps_plain_positional_calls_positional():
+    proxy = make_proxy()
+
+    assert proxy.ret_positions("one", "two") == ["one", "two"]
+    assert proxy.ret_echo("x", "y") == ["x", "y"]
