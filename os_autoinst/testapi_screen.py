@@ -300,11 +300,13 @@ def send_key_until_needlematch(
     timeout: float | None = None,
 ) -> dict[str, object]:
     """Repeatedly send key until target needle matches."""
-    count = counter or 10
-    for _ in range(count):
-        send_key(key)
-        matched = check_screen(tag, timeout=timeout or 3)
-        if matched:
-            return matched
-    msg = f"needle with tag '{tag}' not matched within counter limit"
-    raise RuntimeError(msg)
+    remaining = 20 if counter is None else counter
+    check_timeout = 0.0
+    wait_timeout = 1.0 if timeout is None else timeout
+    while (matched := check_screen(tag, timeout=check_timeout)) is None:
+        wait_screen_change(lambda key=key: send_key(key))
+        remaining -= 1
+        if remaining <= 0:
+            return assert_screen(tag, 1)
+        check_timeout = wait_timeout
+    return matched

@@ -245,12 +245,60 @@ def test_screen_edge_results(monkeypatch: pytest.MonkeyPatch) -> None:
     assert current.take_screenshot.called
 
 
-def test_send_key_until_needlematch(monkeypatch: pytest.MonkeyPatch) -> None:
-    attempts = [None, {"found": 1}]
-    monkeypatch.setattr(testapi_screen, "check_screen", lambda *args, **kwargs: attempts.pop(0))
-    monkeypatch.setattr(testapi_screen, "send_key", lambda *args, **kwargs: None)
-    assert testapi.send_key_until_needlematch("tag", "ret", counter=3) == {"found": 1}
+def test_send_key_until_needlematch_checks_before_sending_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, object]] = []
+    monkeypatch.setattr(
+        testapi_screen,
+        "check_screen",
+        lambda tag, timeout=None: calls.append((tag, timeout)) or {"found": "initial"},
+    )
+    sent: list[str] = []
+    monkeypatch.setattr(testapi_screen, "send_key", sent.append)
+    monkeypatch.setattr(testapi_screen, "wait_screen_change", lambda callback=None: callback())
 
-    monkeypatch.setattr(testapi_screen, "check_screen", lambda *args, **kwargs: None)
-    with pytest.raises(RuntimeError, match="not matched within counter limit"):
-        testapi.send_key_until_needlematch("tag", "ret", counter=2)
+    assert testapi.send_key_until_needlematch("tag", "down") == {"found": "initial"}
+    assert calls == [("tag", 0.0)]
+    assert sent == []
+
+
+def test_send_key_until_needlematch_waits_for_screen_change_between_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    attempts = [None, {"found": 1}]
+    timeouts: list[object] = []
+    monkeypatch.setattr(
+        testapi_screen,
+        "check_screen",
+        lambda tag, timeout=None: timeouts.append(timeout) or attempts.pop(0),
+    )
+    sent: list[str] = []
+    waits: list[int] = []
+    monkeypatch.setattr(testapi_screen, "send_key", sent.append)
+    monkeypatch.setattr(
+        testapi_screen,
+        "wait_screen_change",
+        lambda callback=None: waits.append(1) or callback(),
+    )
+
+    assert testapi.send_key_until_needlematch("tag", "down") == {"found": 1}
+    assert sent == ["down"]
+    assert waits == [1]
+    assert timeouts == [0.0, 1.0]
+
+
+def test_send_key_until_needlematch_asserts_after_the_counter_is_exhausted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[str] = []
+    asserted: list[tuple[object, object]] = []
+    monkeypatch.setattr(testapi_screen, "check_screen", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(testapi_screen, "send_key", sent.append)
+    monkeypatch.setattr(testapi_screen, "wait_screen_change", lambda callback=None: callback())
+
+    def record_assert(tag: object, timeout: object = None) -> dict[str, object]:
+        asserted.append((tag, timeout))
+        return {"found": "final"}
+
+    monkeypatch.setattr(testapi_screen, "assert_screen", record_assert)
+
+    assert testapi.send_key_until_needlematch("tag", "down", counter=2, timeout=2.5) == {"found": "final"}
+    assert sent == ["down", "down"]
+    assert asserted == [("tag", 1)]
