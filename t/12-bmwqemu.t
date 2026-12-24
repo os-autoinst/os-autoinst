@@ -214,6 +214,8 @@ subtest 'abort on low disk space' => sub {
             desc => 'succeed if requested HDDSIZEGB exceeds available space but CI environment variable is set'},
         {hdd_size_gb => 1, total_storage => 100, avail_storage => 1, expect => 'pass', github_actions => 1,
             desc => 'succeed if requested HDDSIZEGB exceeds available space but GITHUB_ACTIONS environment variable is set'},
+        {hdd_size_gb => 1, total_storage => 100, avail_storage => 10, expect => 'pass', extra_vars => {BACKEND => 'ipmi'},
+            desc => 'succeed if requested HDDSIZEGB exceeds threshold but BACKEND is ipmi'},
     );
     for my $case (@cases) {
         unlink bmwqemu::STATE_FILE;
