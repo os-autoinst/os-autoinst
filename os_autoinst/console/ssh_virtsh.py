@@ -13,9 +13,11 @@ from os_autoinst.console.base import Console
 from os_autoinst.console.ssh_screen import SshScreen
 from os_autoinst.console.ssh_xterm_vt import SshXtermVt
 from os_autoinst.console.virsh_commands import MIN_CMD_OUTPUT_PARTS, VirshCommandMixin
+from os_autoinst.console.virsh_disks import DiskMixin
 from os_autoinst.console.virsh_domain_xml import DomainXml, domain_id, masked_xml
 from os_autoinst.console.virsh_errors import SshVirtshError
 from os_autoinst.console.virsh_lifecycle import VirshLifecycleMixin
+from os_autoinst.testapi_vars import get_password
 
 __all__ = [
     "DEFAULT_HYPERVISOR_SSH_TIMEOUT",
@@ -39,7 +41,7 @@ UEFI_FIRMWARE_LOCATIONS_NO_SECURE_BOOT = [
 ]
 
 
-class SshVirtsh(VirshLifecycleMixin, VirshCommandMixin, SshXtermVt):
+class SshVirtsh(VirshLifecycleMixin, VirshCommandMixin, DiskMixin, SshXtermVt):
     """Hypervisor virsh console management object."""
 
     def __init__(
@@ -169,26 +171,49 @@ class SshVirtsh(VirshLifecycleMixin, VirshCommandMixin, SshXtermVt):
             self._init_xml()
         return self.domainxml
 
+    def change_domain_element(self, *args: object) -> None:
+        """Add, remove or change a domain element like consoles/sshVirtsh.pm does."""
+        self._get_xml().change_domain_element(*args)
+
     def add_pty(self, args: dict[str, object] | None = None) -> None:
-        """Add PTY console device to domain XML."""
-        port = int((args or {}).get("port", 0))
-        self._get_xml().add_pty(port=port)
+        """Add a pty, tcp or xen console device like consoles/sshVirtsh.pm does."""
+        self._get_xml().add_pty(args, source_service=self.variables.get("VMWARE_SERIAL_PORT"))
+
+    def add_usb_hub(self) -> None:
+        """Add the USB hub controller used by Xen PV guests."""
+        self._get_xml().add_usb_hub()
 
     def add_vnc(self, args: dict[str, object] | None = None) -> None:
-        """Add VNC graphics device to domain XML."""
-        pw = (args or {}).get("password")
-        self._get_xml().add_vnc(password=str(pw) if pw is not None else None)
+        """Add a VNC graphics device like consoles/sshVirtsh.pm does."""
+        a = args or {}
+        password = a.get("password") or get_password()
+        self._get_xml().add_vnc({"port": a.get("port"), "password": password})
 
-    def add_disk(self, args: dict[str, object] | None = None) -> None:
-        """Add disk device to domain XML."""
-        src = (args or {}).get("file", "/var/lib/libvirt/images/disk.qcow2")
-        dev = (args or {}).get("dev", "vda")
-        self._get_xml().add_disk(file_path=str(src), dev=str(dev))
+    def add_input(self, args: dict[str, object] | None = None) -> None:
+        """Add an input device like consoles/sshVirtsh.pm does."""
+        self._get_xml().add_input(args)
 
     def add_interface(self, args: dict[str, object] | None = None) -> None:
-        """Add network interface to domain XML."""
-        mac = (args or {}).get("mac", self.variables.get("VIRSH_MAC"))
-        self._get_xml().add_interface(mac=str(mac) if mac is not None else None)
+        """Add a network interface like consoles/sshVirtsh.pm does."""
+        self._get_xml().add_interface(args)
+
+    def suspend(self) -> None:
+        """Suspend the VM through virsh."""
+        if self.run_cmd(f"{self.virsh()} suspend {self.name}"):
+            msg = "Can't suspend VM"
+            raise SshVirtshError(msg)
+        log.diag(f"VM {self.name} suspended")
+
+    def resume(self) -> None:
+        """Resume the VM through virsh."""
+        if self.run_cmd(f"{self.virsh()} resume {self.name}"):
+            msg = "Can't resume VM"
+            raise SshVirtshError(msg)
+        log.diag(f"VM {self.name} resumed")
+
+    def get_remote_vmm(self) -> str:
+        """Return the remote libvirt connection URL set during VMware provisioning."""
+        return str(self.variables.get("VMWARE_REMOTE_VMM") or "")
 
     def domain_xml_string(self) -> str:
         """Return the current domain XML rendered as a string."""
