@@ -90,3 +90,13 @@ class MockSshChan:
 
     def write(self, data):
         return len(data)
+
+
+class SequencedBackend(FakeBackend):
+    def __init__(self, results):
+        super().__init__()
+        self.results = list(results)
+
+    def run_ssh_cmd(self, cmd, **kwargs):
+        self.ssh_cmds.append((cmd, kwargs))
+        return self.results.pop(0) if self.results else self.run_ssh_cmd_result

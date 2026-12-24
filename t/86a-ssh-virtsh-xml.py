@@ -186,22 +186,6 @@ def test_ssh_virtsh_uefi_loader():
         missing.domain_xml_string()
 
 
-def test_ssh_virtsh_refuses_unported_vmware_provisioning():
-    backend = FakeBackend()
-    virtsh = SshVirtsh(
-        "svirt",
-        {"hostname": "vm-host"},
-        backend=backend,
-        variables=VMWARE_VARIABLES,
-    )
-
-    with pytest.raises(SshVirtshError, match="VMware provisioning is not ported to the Python console"):
-        virtsh.define_and_start()
-
-    assert not backend.ssh_calls
-    assert not backend.ssh_cmds
-
-
 def test_ssh_virtsh_xml_helpers():
     virtsh = _virtsh()
     virtsh.add_pty({"target_port": 2})

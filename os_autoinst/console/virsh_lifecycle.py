@@ -6,19 +6,16 @@ from __future__ import annotations
 
 from os_autoinst import log
 from os_autoinst.console.virsh_errors import SshVirtshError
+from os_autoinst.console.virsh_vmware_domain import VirshVMwareDomainMixin
 
 
-class VirshLifecycleMixin:
+class VirshLifecycleMixin(VirshVMwareDomainMixin):
     """Define, start and identify the libvirt domain as consoles/sshVirtsh.pm does."""
 
     def define_and_start(self, **kwargs: object) -> None:
         """Define the domain in libvirt, start it and remember its VM id."""
         if self.vmm_family == "vmware":
-            msg = (
-                "VMware provisioning is not ported to the Python console; "
-                "refusing to define the domain on the wrong hypervisor"
-            )
-            raise SshVirtshError(msg)
+            self.prepare_vmware_domain()
         run_ssh = self._backend_method("run_ssh")
         xml_data = self.domain_xml_string()
         xml_file = f"/var/lib/libvirt/images/{self.name}.xml"
@@ -38,6 +35,9 @@ class VirshLifecycleMixin:
             detail = self._masked_xml(str(stderr or "").rstrip()) or f"exit code {ret}"
             msg = f"virsh define failed: {detail}"
             raise SshVirtshError(msg)
+
+        if self.vmm_family == "vmware":
+            self.configure_vmware_vmx()
 
         ret = self.run_cmd(f"{virsh} start {self.name} 2> >(tee /tmp/os-autoinst-{self.name}-stderr.log >&2)")
         log.diag(f"Dump actually used libvirt configuration file {'(broken)' if ret else '(working)'}")
