@@ -501,6 +501,23 @@ FORWARDER_MODULES: dict[str, ModuleSpec] = {
             "        push @rpc, $timeout;\n"
             "    }\n"
             "    _rpc('assert_screen_change', @rpc);\n"
+            "}\n"
+            "sub compat_args ($def_args, $fix_keys, @args) {\n"
+            "    my %ret;\n"
+            "    if (@$fix_keys == 1) {\n"
+            "        $ret{$fix_keys->[0]} = shift @args if ((@args % 2) != 0);\n"
+            "    }\n"
+            "    else {\n"
+            "        for my $key (@{$fix_keys}) {\n"
+            "            $ret{$key} = shift @args\n"
+            "              if (@args >= 1 && (!defined($args[0]) || !exists $def_args->{$args[0]}));\n"
+            "        }\n"
+            "    }\n"
+            "    require Carp;\n"
+            "    Carp::carp('Odd number of arguments') unless ((@args % 2) == 0);\n"
+            "    %ret = (%{$def_args}, %ret, @args);\n"
+            "    map { $ret{$_} //= $def_args->{$_} } keys %{$def_args};\n"
+            "    return %ret;\n"
             "}\n" + DISTRI_RPC + _distribution_proxy()
         ),
         prelude=(
