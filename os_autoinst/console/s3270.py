@@ -18,6 +18,7 @@ from typing import TypedDict, override
 
 from os_autoinst import log
 from os_autoinst.console.local_xvnc import LocalXvnc
+from os_autoinst.regex import to_python
 
 MORE = re.compile(r"MORE\.\.\.")
 RUNNING = re.compile(r"RUNNING")
@@ -82,6 +83,11 @@ _sleep = time.sleep
 def _perl_number(value: float) -> str:
     """Format a number the way Perl stringifies it, e.g. 7 instead of 7.0."""
     return str(int(value)) if float(value).is_integer() else str(value)
+
+
+def _python_pattern(value: str | re.Pattern[str]) -> str | re.Pattern[str]:
+    """Translate a stringified Perl qr// while leaving compiled patterns alone."""
+    return to_python(value) if isinstance(value, str) else value
 
 
 class CommandResult(TypedDict):
@@ -301,8 +307,11 @@ class S3270(LocalXvnc):
         delete_lines: str | re.Pattern[str] | None = BLANK_LINES,
     ) -> list[str]:
         """Wait for the expected screen state and return the output up to it."""
-        if expected_status is None:
-            expected_status = buffer_ready
+        buffer_full = _python_pattern(buffer_full)
+        buffer_ready = _python_pattern(buffer_ready)
+        expected_status = buffer_ready if expected_status is None else _python_pattern(expected_status)
+        output_delim = None if output_delim is None else _python_pattern(output_delim)
+        delete_lines = None if delete_lines is None else _python_pattern(delete_lines)
 
         if clear_buffer:
             pending = len(self.raw_expect_queue)

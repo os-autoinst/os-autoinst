@@ -564,6 +564,25 @@ def test_expect_3270_filters_configured_lines(monkeypatch: pytest.MonkeyPatch):
     assert console.expect_3270(delete_lines=re.compile(r"^--")) == ["kept"]
 
 
+def test_expect_3270_translates_perl_regex_strings(monkeypatch: pytest.MonkeyPatch):
+    console = make_console()
+    install_expect(monkeypatch, console, [["VM", "InputLine", "VM READ"]], [True])
+
+    assert console.expect_3270(buffer_ready="(?^:VM READ)", output_delim="(?^:VM)", timeout=20) == ["VM"]
+
+
+def test_expect_3270_translates_a_perl_delete_lines_regex(monkeypatch: pytest.MonkeyPatch):
+    console = make_console()
+    install_expect(
+        monkeypatch,
+        console,
+        [["-- skipped", "kept", "InputLine", "RUNNING"]],
+        [True, False],
+    )
+
+    assert console.expect_3270(delete_lines="(?^:^--)") == ["kept"]
+
+
 def test_connect_and_login_returns_on_a_clean_login(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
