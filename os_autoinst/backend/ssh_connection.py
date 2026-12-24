@@ -28,6 +28,7 @@ class SshConnectionMixin:
     _cached_ssh_connections: dict[str, SshSession]
     _serial_ssh: SshSession | None
     _serial_channel: SshChannel | None
+    _serial_socket: object | None
     select_read: NamedSelect
     serialfile: str
 
@@ -36,6 +37,7 @@ class SshConnectionMixin:
         self._cached_ssh_connections = {}
         self._serial_ssh = None
         self._serial_channel = None
+        self._serial_socket = None
 
     @staticmethod
     def hide_password(args: dict[str, object]) -> dict[str, object]:
@@ -174,6 +176,7 @@ class SshConnectionMixin:
         chan.ext_data("merge")
         self._serial_ssh = ssh
         self._serial_channel = chan
+        self._serial_socket = sock
         self.select_read.add(sock, "backend::baseclass::start_ssh_serial")
         return ssh, chan
 
@@ -181,10 +184,10 @@ class SshConnectionMixin:
         """Drain pending SSH serial data into stdout and the serial file."""
         ssh = self._serial_ssh
         channel = self._serial_channel
-        if ssh is None or channel is None:
+        sock = self._serial_socket or (ssh.sock if ssh is not None else None)
+        if ssh is None or channel is None or sock is None:
             return False
-        sock = ssh.sock
-        if sock is None or _fileno(handle) != _fileno(sock):
+        if _fileno(handle) != _fileno(sock):
             return False
         if write:
             log.fctwarn("SSH serial: setup error: socket has been wrongly selected for writing")
@@ -196,7 +199,7 @@ class SshConnectionMixin:
         """Drain serial data the paramiko transport already buffered without waking select."""
         ssh = self._serial_ssh
         channel = self._serial_channel
-        if ssh is None or channel is None or ssh.sock is None:
+        if ssh is None or channel is None:
             return
         self._drain_ssh_serial(ssh, channel)
 
@@ -222,10 +225,11 @@ class SshConnectionMixin:
         if ssh is None:
             return
         log.diag(f"Closing SSH serial connection with {ssh.hostname}")
-        sock = ssh.sock
+        sock = self._serial_socket or ssh.sock
         if sock is not None:
             self.select_read.remove(sock)
         ssh.disconnect()
+        self._serial_socket = None
         self._serial_channel = None
         self._serial_ssh = None
 

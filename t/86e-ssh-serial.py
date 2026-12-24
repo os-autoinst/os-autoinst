@@ -172,6 +172,32 @@ def test_check_ssh_serial_closes_the_connection_on_eof(tmp_path, monkeypatch, ca
     )
 
 
+def test_check_ssh_serial_removes_a_socket_that_closed_before_eof_cleanup(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    backend, session = make_backend(FakeParamikoChannel(stdout=[b"SCRIPT_FINISHED\n"]))
+    backend.start_ssh_serial()
+    session.sock._fileno = -1
+
+    assert backend.check_socket(session.sock) is True
+
+    assert backend.select_read.select() == []
+    assert backend._serial_socket is None
+    assert "remote side closed the channel" in capsys.readouterr().err
+
+
+def test_stop_ssh_serial_removes_the_socket_when_the_transport_dropped_it(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    backend, session = make_backend(FakeParamikoChannel())
+    backend.start_ssh_serial()
+    session._client.transport.sock = None
+
+    backend.stop_ssh_serial()
+
+    assert backend.select_read.select() == []
+    assert backend._serial_socket is None
+    assert FakeSSHClient.last.closed is True
+
+
 def test_check_ssh_serial_closes_the_connection_on_a_read_error(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     backend, session = make_backend(FakeParamikoChannel(read_error=OSError("connection reset")))

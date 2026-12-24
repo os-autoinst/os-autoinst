@@ -54,8 +54,16 @@ class NamedSelect:
         self._names[fd] = name
 
     def remove(self, handle: object) -> None:
-        """Remove a handle if present."""
-        fd = _fileno(handle)
+        """Remove a handle by identity or current file descriptor."""
+        for fd, registered in list(self._handles.items()):
+            if registered is handle:
+                self._handles.pop(fd, None)
+                self._names.pop(fd, None)
+                return
+        try:
+            fd = _fileno(handle)
+        except (OSError, ValueError):
+            return
         self._handles.pop(fd, None)
         self._names.pop(fd, None)
 
