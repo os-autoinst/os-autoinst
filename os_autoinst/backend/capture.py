@@ -263,6 +263,7 @@ class CaptureBackend:
         if not self._check_for_screen_change(now):
             self._check_for_still_screen(now)
         time_to_next = min(time_to_screenshot, time_to_update, time_to_timeout)
+        self.drain_buffered_ssh_serial()
         read_set, write_set, _errors = select_module.select(
             self.select_read.select(),
             self.select_write.select(),

@@ -23,7 +23,9 @@ class FakeChannel:
         self.exec_result = exec_result
         self.commands = []
         self.blocking_calls = []
-        self.error = "ssh error"
+
+    def error_string(self):
+        return "ssh error"
 
     def exec(self, command):
         self.commands.append(command)

@@ -203,14 +203,17 @@ def test_check_socket_reads_pending_serial_data(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     backend = make_backend()
     session = SshSession("hmc.example.com", password="hmc-secret")
-    svirt_ssh_fakes.FakeSSHClient.last.transport.channel = FakeParamikoChannel(stdout=[b"LPAR booting", b""])
+    svirt_ssh_fakes.FakeSSHClient.last.transport.channel = FakeParamikoChannel(
+        stdout=[b"LPAR booting"], read_timeout=True
+    )
     channel = session.channel()
     backend._serial_ssh = session
     backend._serial_channel = channel
 
     assert backend.check_socket(7) is False
-    assert backend.check_socket(channel, write=True) is True
-    assert backend.check_socket(channel) is True
+    assert backend.check_socket(session.sock, write=True) is True
+    assert "wrongly selected for writing" in capsys.readouterr().err
+    assert backend.check_socket(session.sock) is True
     assert (tmp_path / "serial0").read_text() == "LPAR booting"
     assert capsys.readouterr().out == "LPAR booting"
 
@@ -220,12 +223,11 @@ def test_check_socket_keeps_the_connection_on_eagain(tmp_path, monkeypatch, caps
     backend = make_backend()
     session = SshSession("hmc.example.com", password="hmc-secret")
     svirt_ssh_fakes.FakeSSHClient.last.transport.channel = FakeParamikoChannel(read_timeout=True)
-    channel = session.channel()
-    session._error = (-37, "LIBSSH2_ERROR_EAGAIN", "again")
     backend._serial_ssh = session
-    backend._serial_channel = channel
+    backend._serial_channel = session.channel()
 
-    assert backend.check_socket(channel) is True
+    assert backend.check_socket(session.sock) is True
+    assert session.error() == (-37, "LIBSSH2_ERROR_EAGAIN", "would block")
     assert backend._serial_ssh is session
     assert "closing connection" not in capsys.readouterr().err
 
@@ -234,13 +236,11 @@ def test_check_socket_closes_the_connection_on_a_read_error(tmp_path, monkeypatc
     monkeypatch.chdir(tmp_path)
     backend = make_backend()
     session = SshSession("hmc.example.com", password="hmc-secret")
-    svirt_ssh_fakes.FakeSSHClient.last.transport.channel = FakeParamikoChannel(read_timeout=True)
-    channel = session.channel()
-    session._error = (-5, "LIBSSH2_ERROR_SOCKET_RECV", "unable to read")
+    svirt_ssh_fakes.FakeSSHClient.last.transport.channel = FakeParamikoChannel(read_error=OSError("unable to read"))
     backend._serial_ssh = session
-    backend._serial_channel = channel
+    backend._serial_channel = session.channel()
 
-    assert backend.check_socket(channel) is True
+    assert backend.check_socket(session.sock) is True
     assert backend._serial_ssh is None
     assert svirt_ssh_fakes.FakeSSHClient.last.closed is True
-    assert "ssh serial: unable to read: unable to read (error code: -5) - closing connection" in capsys.readouterr().err
+    assert "ssh serial: unable to read: unable to read (error code: -1) - closing connection" in capsys.readouterr().err

@@ -49,7 +49,8 @@ class SshIucvconn(NetworkConsole):
         chan.pty(1)
         if not chan.exec("smart_agetty hvc0"):
             log.fctwarn(
-                'Unable to execute "smart_agetty hvc0" at this point: ' + (ttyconn.error or "unknown SSH error")
+                'Unable to execute "smart_agetty hvc0" at this point: '
+                + (ttyconn.error_string() or "unknown SSH error")
             )
 
         self._ttychan = chan
@@ -62,7 +63,8 @@ class SshIucvconn(NetworkConsole):
         ssh.blocking(1)
         if not serialchan.exec(f"iucvconn {zvmguest} lnxhvc0"):
             log.fctwarn(
-                "ssh iucvconn: unable to grab serial console at this point: " + (ssh.error or "unknown SSH error")
+                "ssh iucvconn: unable to grab serial console at this point: "
+                + (ssh.error_string() or "unknown SSH error")
             )
         ssh.blocking(0)
 

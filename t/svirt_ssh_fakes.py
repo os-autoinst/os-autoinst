@@ -9,21 +9,38 @@ from os_autoinst.backend import svirt_ssh
 
 class FakeParamikoChannel:
     def __init__(
-        self, *, stdout=None, stderr=None, exit_status=0, exec_error=None, read_timeout=False, read_error=None
+        self,
+        *,
+        stdout=None,
+        stderr=None,
+        exit_status=0,
+        exec_error=None,
+        shell_error=None,
+        pty_error=None,
+        read_timeout=False,
+        read_error=None,
     ):
         self.stdout = list(stdout or [])
         self.stderr = list(stderr or [])
         self.exit_status = exit_status
         self.exec_error = exec_error
+        self.shell_error = shell_error
+        self.pty_error = pty_error
         self.read_timeout = read_timeout
         self.read_error = read_error
         self.timeout = None
         self.command = ""
         self.sent = b""
-        self.pty_requested = False
+        self.pty_kwargs = None
+        self.combine_stderr = False
+        self.shell_requested = False
         self.write_closed = False
         self.closed = False
         self.eof_received = False
+
+    @property
+    def pty_requested(self):
+        return self.pty_kwargs is not None
 
     def gettimeout(self):
         return self.timeout
@@ -31,8 +48,18 @@ class FakeParamikoChannel:
     def settimeout(self, timeout):
         self.timeout = timeout
 
-    def get_pty(self):
-        self.pty_requested = True
+    def get_pty(self, **kwargs):
+        if self.pty_error is not None:
+            raise self.pty_error
+        self.pty_kwargs = kwargs
+
+    def set_combine_stderr(self, combine):
+        self.combine_stderr = combine
+
+    def invoke_shell(self):
+        if self.shell_error is not None:
+            raise self.shell_error
+        self.shell_requested = True
 
     def exec_command(self, command):
         self.command = command
@@ -72,9 +99,18 @@ class FakeParamikoChannel:
         self.closed = True
 
 
+class FakeSocket:
+    def __init__(self, fileno=17):
+        self._fileno = fileno
+
+    def fileno(self):
+        return self._fileno
+
+
 class FakeTransport:
     def __init__(self):
         self.channel = FakeParamikoChannel()
+        self.sock = FakeSocket()
 
     def open_session(self):
         return self.channel

@@ -441,7 +441,9 @@ class Backend(SshConnectionMixin, AbstractBackend, CaptureBackend, ScreenshotBac
             ipc.send_json(self.rsppipe, {"rsp": rsp, "json_cmd_token": cmd.get("json_cmd_token")})
 
     def check_socket(self, handle: object, *, write: bool = False) -> bool:
-        """Handle readiness of the command pipe, ignoring all other handles."""
+        """Handle the SSH serial socket first, then the command pipe."""
+        if self.check_ssh_serial(handle, write=write):
+            return True
         if self.cmdpipe is None or _fileno(handle) != self.cmdpipe:
             return False
         if write:

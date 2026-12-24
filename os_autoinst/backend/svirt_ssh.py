@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import codecs
+import inspect
 import time
 from pathlib import Path
 from typing import override
@@ -18,6 +20,14 @@ SSH_CONNECT_RETRY = 5
 SSH_CONNECT_RETRY_INTERVAL = 10
 SSH_COMMAND_TIMEOUT_S = 300
 SSH_READ_BUFFER_SIZE = 4096
+DEFAULT_PTY_TERM = "vt100"
+DEFAULT_PTY_WIDTH = 80
+DEFAULT_PTY_HEIGHT = 24
+PTY_REQUEST_FLAG = 1
+LIBSSH2_ERROR_EAGAIN = -37
+SSH_CHANNEL_CLOSED = -1
+# paramiko releases without terminal-mode support reject a modes keyword argument
+_PTY_MODES_SUPPORTED = "modes" in inspect.signature(paramiko.Channel.get_pty).parameters
 
 
 class SshConnectionError(BackendError):
@@ -39,18 +49,61 @@ class SshChannel:
         """Wrap one open paramiko channel, optionally owned by a session."""
         self._channel = channel
         self._owner = owner
+        self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
-    def blocking(self) -> bool:
-        """Return whether reads block."""
-        return self._channel.gettimeout() is None
+    def blocking(self, value: object = None) -> bool | None:
+        """Return whether reads block, or switch the mode like Net::SSH2."""
+        if value is None:
+            return self._channel.gettimeout() is None
+        self.set_timeout(None if value else 0.0)
+        return None
 
     def set_timeout(self, timeout: float | None) -> None:
         """Set the read timeout in seconds, None for blocking reads."""
         self._channel.settimeout(timeout)
 
-    def request_pty(self) -> None:
+    def request_pty(
+        self,
+        *,
+        term: str = DEFAULT_PTY_TERM,
+        width: int = DEFAULT_PTY_WIDTH,
+        height: int = DEFAULT_PTY_HEIGHT,
+        modes: dict[str, object] | None = None,
+    ) -> None:
         """Request a pseudo terminal for the next command."""
-        self._channel.get_pty()
+        arguments: dict[str, object] = {"term": term, "width": width, "height": height}
+        if modes and _PTY_MODES_SUPPORTED:
+            arguments["modes"] = modes
+        self._channel.get_pty(**arguments)
+
+    def pty(self, *args: object) -> bool:
+        """Request a pty, accepting the Perl flag or the term, modes and columns form."""
+        term, width, modes = DEFAULT_PTY_TERM, DEFAULT_PTY_WIDTH, None
+        if args and args[0] != PTY_REQUEST_FLAG:
+            requested_term, *rest = args
+            term = str(requested_term)
+            modes = rest[0] if rest and isinstance(rest[0], dict) else None
+            width = int(str(rest[1])) if len(rest) > 1 else DEFAULT_PTY_WIDTH
+        try:
+            self.request_pty(term=term, width=width, modes=modes)
+        except (OSError, paramiko.SSHException):
+            return False
+        return True
+
+    def ext_data(self, mode: str) -> bool:
+        """Merge extended data into reads like the Net::SSH2 merge mode."""
+        if mode != "merge":
+            return False
+        self._channel.set_combine_stderr(True)
+        return True
+
+    def shell(self) -> bool:
+        """Start an interactive shell, returning whether the request was accepted."""
+        try:
+            self._channel.invoke_shell()
+        except (OSError, paramiko.SSHException):
+            return False
+        return True
 
     def exec(self, cmd: str) -> bool:
         """Start cmd, returning whether the request was accepted."""
@@ -69,11 +122,22 @@ class SshChannel:
         try:
             data = self._channel.recv(size)
         except TimeoutError:
+            self._record_error(LIBSSH2_ERROR_EAGAIN, "LIBSSH2_ERROR_EAGAIN", "would block")
             return None
-        except (EOFError, OSError):
+        except (EOFError, OSError) as err:
+            self._record_error(SSH_CHANNEL_CLOSED, "SSH_CHANNEL_CLOSED", str(err))
             self.forget()
             return None
-        return data.decode("utf-8", errors="replace")
+        if not data:
+            self._record_error(SSH_CHANNEL_CLOSED, "SSH_CHANNEL_CLOSED", "remote side closed the channel")
+            self.forget()
+            return self._decoder.decode(b"", final=True)
+        return self._decoder.decode(data)
+
+    def _record_error(self, code: int, name: str, text: str) -> None:
+        """Keep the read error on the session so callers see the Net::SSH2 error()."""
+        if self._owner is not None:
+            self._owner.set_error(code, name, text)
 
     def read2(self) -> tuple[str, str] | None:
         """Return pending stdout and stderr, or None when nothing is pending."""
@@ -123,6 +187,7 @@ class SshSession:
         use_ssh_agent: bool = False,
     ) -> None:
         """Connect with a password or the ssh agent, retrying like the Perl backend."""
+        self.hostname = hostname
         self._client = self._connect(hostname, username, password, port, use_ssh_agent=use_ssh_agent)
         self._channels: list[SshChannel] = []
         self._blocking = True
@@ -201,9 +266,23 @@ class SshSession:
         for channel in self._channels:
             channel.set_timeout(None if self._blocking else 0.0)
 
+    @property
+    def sock(self) -> object | None:
+        """Transport socket usable with select.select, like Net::SSH2's socket accessor."""
+        transport = self._client.get_transport()
+        return None if transport is None else transport.sock
+
     def error(self) -> tuple[int, str, str]:
         """Return the last error code, name and message like Net::SSH2."""
         return self._error
+
+    def error_string(self) -> str:
+        """Return only the last error message, as Net::SSH2's error() is used in scalar context."""
+        return self._error[2]
+
+    def set_error(self, code: int, name: str, text: str) -> None:
+        """Record the last channel error for error()."""
+        self._error = (code, name, text)
 
     def die_with_error(self, msg: str = "") -> None:
         """Raise an SSH error with the last error detail appended."""

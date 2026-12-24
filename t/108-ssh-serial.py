@@ -3,8 +3,10 @@
 
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
+import svirt_ssh_fakes
 
 from os_autoinst import vars as runtime_vars
+from os_autoinst.backend.svirt import SshSession
 from os_autoinst.console import ssh_serial
 from os_autoinst.console.ssh_serial import SSHSerial
 
@@ -131,6 +133,26 @@ def test_ssh_serial_uses_sut_ssh_port(monkeypatch, tmp_path):
     console.activate()
 
     assert backend.kwargs["port"] == 10022
+
+
+def test_ssh_serial_activate_drives_a_real_channel_with_the_net_ssh2_surface(monkeypatch, tmp_path):
+    svirt_ssh_fakes.install(monkeypatch)
+    channel = svirt_ssh_fakes.FakeParamikoChannel()
+    session = SshSession("testhost", password="pw")
+    svirt_ssh_fakes.FakeSSHClient.last.transport.channel = channel
+    console = SSHSerial(
+        "ssh-serial",
+        {"hostname": "testhost", "password": "pw", "logfile": str(tmp_path / "serial_terminal.txt")},
+        backend=FakeBackend(session),
+    )
+
+    console.activate()
+
+    assert channel.pty_kwargs == {"term": "dumb", "width": 2048, "height": 24}
+    assert channel.combine_stderr is True
+    assert channel.shell_requested is True
+    assert console.screen().ssh_channel.blocking() is False
+    assert session.hostname == "testhost"
 
 
 def test_ssh_serial_requires_hostname():

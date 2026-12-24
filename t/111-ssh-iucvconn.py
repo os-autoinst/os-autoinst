@@ -14,6 +14,9 @@ class FakeChannel:
         self.commands = []
         self.calls = []
 
+    def error_string(self):
+        return "ssh error"
+
     def blocking(self, mode):
         self.calls.append(("blocking", mode))
 
@@ -28,7 +31,9 @@ class FakeChannel:
 class FakeTtyConnection:
     def __init__(self, channel):
         self.channel_result = channel
-        self.error = "tty error"
+
+    def error_string(self):
+        return "tty error"
 
     def channel(self):
         return self.channel_result
@@ -65,7 +70,6 @@ def make_console(*, exec_result=True, channel=None, stop_result=None):
     serialchan = FakeChannel(exec_result=exec_result)
     ttyconn = FakeTtyConnection(ttychan if channel is None else channel)
     ssh = FakeChannel(exec_result=exec_result)
-    ssh.error = "ssh error"
     backend = FakeBackend(ttyconn, ssh, serialchan, stop_result=stop_result)
     console = SshIucvconn("ssh-iucvconn", {"hostname": "testhost", "password": "secret"}, backend=backend)
     return console, backend, ttychan, serialchan

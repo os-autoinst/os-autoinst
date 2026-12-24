@@ -81,7 +81,8 @@ class SshXtermVt(LocalXvnc, NetworkConsole):
             ssh.blocking(1)
             if not serialchan.exec(serial):
                 log.fctwarn(
-                    "ssh xterm vt: unable to grab serial console at this point: " + (ssh.error or "unknown SSH error")
+                    "ssh xterm vt: unable to grab serial console at this point: "
+                    + (ssh.error_string() or "unknown SSH error")
                 )
             ssh.blocking(0)
 

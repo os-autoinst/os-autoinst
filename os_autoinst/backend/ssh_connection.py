@@ -4,14 +4,18 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from os_autoinst import log
+from os_autoinst.backend.capture import NamedSelect, _fileno
 
 if TYPE_CHECKING:
     from os_autoinst.backend.svirt_ssh import SshChannel, SshSession
 
 MASKED_ARG_VALUE = "SECRET"
+SSH_SERIAL_READ_BUFFER_SIZE = 4096
 
 
 class SshConnectionMixin:
@@ -24,6 +28,8 @@ class SshConnectionMixin:
     _cached_ssh_connections: dict[str, SshSession]
     _serial_ssh: SshSession | None
     _serial_channel: SshChannel | None
+    select_read: NamedSelect
+    serialfile: str
 
     def init_ssh_connections(self) -> None:
         """Start without cached connections and without an SSH serial channel."""
@@ -155,18 +161,70 @@ class SshConnectionMixin:
         chan = ssh.channel()
         if chan is None:
             ssh.die_with_error("Unable to establish SSH channel for serial console")
-        chan.request_pty()
-        ssh.blocking(0)
+        if not chan.pty(1):
+            chan.close()
+            ssh.disconnect()
+            ssh.die_with_error("Unable to request a pty for the serial console")
+        sock = ssh.sock
+        if sock is None:
+            chan.close()
+            ssh.disconnect()
+            ssh.die_with_error("Unable to get the SSH socket for the serial console")
+        chan.blocking(0)
+        chan.ext_data("merge")
         self._serial_ssh = ssh
         self._serial_channel = chan
+        self.select_read.add(sock, "backend::baseclass::start_ssh_serial")
         return ssh, chan
+
+    def check_ssh_serial(self, handle: object, *, write: bool = False) -> bool:
+        """Drain pending SSH serial data into stdout and the serial file."""
+        ssh = self._serial_ssh
+        channel = self._serial_channel
+        if ssh is None or channel is None:
+            return False
+        sock = ssh.sock
+        if sock is None or _fileno(handle) != _fileno(sock):
+            return False
+        if write:
+            log.fctwarn("SSH serial: setup error: socket has been wrongly selected for writing")
+            return True
+        self._drain_ssh_serial(ssh, channel)
+        return True
+
+    def drain_buffered_ssh_serial(self) -> None:
+        """Drain serial data the paramiko transport already buffered without waking select."""
+        ssh = self._serial_ssh
+        channel = self._serial_channel
+        if ssh is None or channel is None or ssh.sock is None:
+            return
+        self._drain_ssh_serial(ssh, channel)
+
+    def _drain_ssh_serial(self, ssh: SshSession, channel: SshChannel) -> None:
+        """Append every readable chunk to stdout and the serial file, closing a dead connection."""
+        from os_autoinst.backend.svirt_ssh import LIBSSH2_ERROR_EAGAIN  # ruff: ignore[import-outside-top-level]
+
+        while (chunk := channel.read(SSH_SERIAL_READ_BUFFER_SIZE)) is not None:
+            if not chunk:
+                break
+            sys.stdout.write(chunk)
+            with Path(self.serialfile).open("a", encoding="utf-8", errors="replace") as serial:
+                serial.write(chunk)
+        error_code, _error_name, error_string = ssh.error()
+        if error_code == LIBSSH2_ERROR_EAGAIN:
+            return
+        log.fctwarn(f"ssh serial: unable to read: {error_string} (error code: {error_code}) - closing connection")
+        self.stop_ssh_serial()
 
     def stop_ssh_serial(self) -> None:
         """Close the active SSH serial connection."""
         ssh = self._serial_ssh
         if ssh is None:
             return
-        log.diag("Closing SSH serial connection")
+        log.diag(f"Closing SSH serial connection with {ssh.hostname}")
+        sock = ssh.sock
+        if sock is not None:
+            self.select_read.remove(sock)
         ssh.disconnect()
         self._serial_channel = None
         self._serial_ssh = None

@@ -4,15 +4,11 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from os_autoinst import log
 from os_autoinst.backend.errors import BackendError
 from os_autoinst.backend.svirt_commands import CommandMixin
 from os_autoinst.backend.virt import VirtBackend
-from os_autoinst.console.serial_terminal import LIBSSH2_ERROR_EAGAIN
 
 if TYPE_CHECKING:
     from os_autoinst.console.registry import ConsoleRegistry
@@ -22,7 +18,6 @@ __all__ = ["CONSOLE_CLASS", "CONSOLE_NAME", "DEFAULT_USERNAME", "PvmHmcBackend"]
 CONSOLE_NAME = "powerhmc-ssh"
 CONSOLE_CLASS = "consoles::sshXtermVt"
 DEFAULT_USERNAME = "hscroot"
-SSH_SERIAL_READ_BUFFER_SIZE = 4096
 
 
 class PvmHmcBackend(CommandMixin, VirtBackend):
@@ -117,29 +112,3 @@ class PvmHmcBackend(CommandMixin, VirtBackend):
         return self.run_cmd(
             f"! lssyscfg -m {machine_name} -r lpar --filter 'lpar_ids={lpar_id}' -F state | grep -i 'not activated' -q"
         )
-
-    def check_socket(self, handle: object, *, write: bool = False) -> bool:
-        """Handle the ssh serial handle, otherwise the base command pipe."""
-        return self.check_ssh_serial(handle, write=write) or super().check_socket(handle, write=write)
-
-    def check_ssh_serial(self, handle: object, *, write: bool = False) -> bool:
-        """Drain pending ssh serial data into stdout and the serial file."""
-        ssh = self._serial_ssh
-        channel = self._serial_channel
-        if ssh is None or channel is None or handle is not channel:
-            return False
-        if write:
-            log.fctwarn("SSH serial: setup error: socket has been wrongly selected for writing")
-            return True
-        while (chunk := channel.read(SSH_SERIAL_READ_BUFFER_SIZE)) is not None:
-            if not chunk:
-                return True
-            sys.stdout.write(chunk)
-            with Path(self.serialfile).open("a", encoding="utf-8") as serial:
-                serial.write(chunk)
-        error_code, _error_name, error_string = ssh.error()
-        if error_code == LIBSSH2_ERROR_EAGAIN:
-            return True
-        log.fctwarn(f"ssh serial: unable to read: {error_string} (error code: {error_code}) - closing connection")
-        self.stop_ssh_serial()
-        return True

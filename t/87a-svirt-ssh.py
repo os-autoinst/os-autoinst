@@ -34,6 +34,9 @@ def test_ssh_session_connects_and_reports_errors(capsys):
     assert isinstance(client.policy, svirt_ssh._AcceptUnknownHostKeys)
     assert client.policy.missing_host_key(None, "test-host", None) is None
     assert session.error() == (0, "", "")
+    assert not session.error_string()
+    assert session.hostname == "test-host"
+    assert session.sock is client.transport.sock
 
     session.blocking(0)
     channel = session.channel()
@@ -125,6 +128,9 @@ def test_ssh_channel_operations():
     rejected = SshChannel(FakeParamikoChannel(exec_error=paramiko.SSHException("refused")))
     assert rejected.exec("false") is False
 
+    rejected_shell = SshChannel(FakeParamikoChannel(shell_error=paramiko.SSHException("no shell")))
+    assert rejected_shell.shell() is False
+
     session = SshSession("test-host", password="pw")
     FakeSSHClient.last.transport.channel = FakeParamikoChannel()
     tracked = session.channel()
@@ -134,11 +140,60 @@ def test_ssh_channel_operations():
     tracked.forget()
     assert not session._channels
 
+
+def test_ssh_channel_requests_the_perl_pty_and_merges_stderr():
+    inner = FakeParamikoChannel()
+    channel = SshChannel(inner)
+
+    assert channel.pty(1) is True
+    assert inner.pty_kwargs == {"term": "vt100", "width": 80, "height": 24}
+    assert channel.pty("dumb", {"echo": 1}, 2048) is True
+    assert inner.pty_kwargs == {"term": "dumb", "width": 2048, "height": 24}
+    assert channel.ext_data("merge") is True
+    assert inner.combine_stderr is True
+    assert channel.ext_data("split") is False
+    assert channel.shell() is True
+    assert inner.shell_requested is True
+    channel.blocking(0)
+    assert channel.blocking() is False
+    channel.blocking(1)
+    assert channel.blocking() is True
+
+    rejected_pty = SshChannel(FakeParamikoChannel(pty_error=paramiko.SSHException("rejected")))
+    assert rejected_pty.pty(1) is False
+
+
+def test_ssh_channel_decodes_utf8_split_across_reads():
+    channel = SshChannel(FakeParamikoChannel(stdout=[b"gr\xc3", b"\xbc\xc3\x9f"]))
+
+    assert channel.read(16) == "gr"
+    assert channel.read(16) == "üß"
+    assert not channel.read(16)
+
+
+def test_ssh_channel_records_read_errors_on_the_session():
+    session = SshSession("test-host", password="pw")
+    FakeSSHClient.last.transport.channel = FakeParamikoChannel(read_timeout=True)
+    timing_out = session.channel()
+
+    assert timing_out.read(16) is None
+    assert session.error() == (-37, "LIBSSH2_ERROR_EAGAIN", "would block")
+
     FakeSSHClient.last.transport.channel = FakeParamikoChannel(read_error=OSError("connection reset"))
     broken = session.channel()
-    assert session._channels == [broken]
+
+    assert broken in session._channels
     assert broken.read(16) is None
-    assert not session._channels
+    assert session.error() == (-1, "SSH_CHANNEL_CLOSED", "connection reset")
+    assert broken not in session._channels
+
+    FakeSSHClient.last.transport.channel = FakeParamikoChannel(stdout=[b"last words"])
+    ended = session.channel()
+
+    assert ended.read(16) == "last words"
+    assert not ended.read(16)
+    assert session.error() == (-1, "SSH_CHANNEL_CLOSED", "remote side closed the channel")
+    assert ended not in session._channels
 
 
 def test_ssh_channel_eof_uses_paramiko_eof_received_without_removed_eof_attribute():
