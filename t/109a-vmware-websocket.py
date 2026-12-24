@@ -16,7 +16,9 @@ from os_autoinst.console.vmware_console import VMWare, deduce_url_from_vars, set
 @pytest.fixture(autouse=True)
 def clean_runtime_vars():
     runtime_vars.clear_vars()
+    vmware_module._vmware_handlers.clear()
     yield
+    vmware_module._vmware_handlers.clear()
     runtime_vars.clear_vars()
 
 
@@ -234,6 +236,24 @@ def test_setup_for_vnc_console_starts_the_handler(monkeypatch):
     assert launched == [12345]
     assert logged == ["Establishing VNC connection over WebSockets via https://foo.bar"]
     assert "secret" not in logged[0]
+
+
+def test_setup_for_vnc_console_reuses_the_port_handler_across_vnc_objects(monkeypatch):
+    first = ConsoleStub(hostname="guest", port=12345, url="https://root:secret@foo.bar")
+    second = ConsoleStub(hostname="guest", port=12345, url="https://root:secret@foo.bar")
+    launched = []
+    monkeypatch.setattr(
+        VMWare,
+        "launch_vnc_server",
+        lambda self, port: launched.append((self, port)),
+    )
+    monkeypatch.setattr(vmware_module.log, "diag", lambda _message: None)
+
+    first_handler = setup_for_vnc_console(first)
+    second_handler = setup_for_vnc_console(second)
+
+    assert second_handler is first_handler
+    assert launched == [(first_handler, 12345), (first_handler, 12345)]
 
 
 def test_setup_for_vnc_console_reuses_the_handler_and_defaults_the_port(monkeypatch):

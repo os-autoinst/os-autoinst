@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 from pathlib import Path
@@ -114,8 +115,10 @@ class VMWare:
         pid = self.dewebsockify_pid
         if pid is None:
             return
-        os.kill(pid, 15)
-        os.waitpid(pid, 0)
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, 15)
+        with contextlib.suppress(ChildProcessError):
+            os.waitpid(pid, 0)
         self.dewebsockify_pid = None
 
     def _start_dewebsockify_process(
@@ -187,20 +190,27 @@ def deduce_url_from_vars(vnc_console: object) -> str | None:
     return f"https://{encoded_user}:{encoded_password}@{host}"
 
 
+_vmware_handlers: dict[int, VMWare] = {}
+
+
 def setup_for_vnc_console(vnc_console: object) -> VMWare | None:
     """Start dewebsockify for a VNC console that uses VMware over WebSockets."""
     ws_url = getattr(vnc_console, "vmware_vnc_over_ws_url", None) or deduce_url_from_vars(vnc_console)
     if not ws_url:
         return None
+    port = getattr(vnc_console, "port", None) or 5900
     handler = getattr(vnc_console, "_vmware_handler", None)
     if handler is None:
+        handler = _vmware_handlers.get(port)
+    if handler is None:
         handler = VMWare()
-        vnc_console._vmware_handler = handler  # ruff: ignore[private-member-access]
+    _vmware_handlers[port] = handler
+    vnc_console._vmware_handler = handler  # ruff: ignore[private-member-access]
     log.diag(f"Establishing VNC connection over WebSockets via {_without_credentials(str(ws_url))}")
     if not getattr(vnc_console, "original_hostname", None):
         vnc_console.original_hostname = vnc_console.hostname  # type: ignore[attr-defined]
     vnc_console.hostname = "127.0.0.1"  # type: ignore[attr-defined]
     vnc_console.description = "VNC over WebSockets server provided by VMWare"  # type: ignore[attr-defined]
     handler.configure_from_url(str(ws_url))
-    handler.launch_vnc_server(getattr(vnc_console, "port", None) or 5900)
+    handler.launch_vnc_server(port)
     return handler
