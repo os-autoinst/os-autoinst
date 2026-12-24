@@ -1,18 +1,23 @@
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
+# ruff: file-ignore[unused-method-argument, unused-lambda-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import pytest
 from svirt_virtsh_fakes import FakeBackend
 
+from os_autoinst import vars as runtime_vars
 from os_autoinst.backend.errors import BackendError
+from os_autoinst.console import ssh_xterm_vt
+from os_autoinst.console.local_xvnc import LocalXvnc
 from os_autoinst.console.ssh_virtsh import (
+    DEFAULT_HYPERVISOR_SSH_TIMEOUT,
     DEFAULT_SERIAL_DEVICE,
     DEFAULT_SERIAL_PORT,
     DEFAULT_SSH_PORT,
     SshVirtsh,
     SshVirtshError,
 )
+from os_autoinst.console.ssh_xterm_vt import SshXtermVt
 
 
 def test_ssh_virtsh_init_and_credentials():
@@ -20,6 +25,7 @@ def test_ssh_virtsh_init_and_credentials():
     assert DEFAULT_SSH_PORT == 22
     assert DEFAULT_SERIAL_PORT == 1
     assert DEFAULT_SERIAL_DEVICE == "console"
+    assert DEFAULT_HYPERVISOR_SSH_TIMEOUT == 1800
 
     # Missing hostname
     with pytest.raises(SshVirtshError, match="we need a hostname to ssh to"):
@@ -211,3 +217,55 @@ def test_ssh_virtsh_retrying_timeouts():
         virtsh.run_cmd_retrying_on_timeouts("fail_fast")
     assert attempts_other[0] == 1
     assert backend.ssh_closed == 3
+
+
+def test_ssh_virtsh_activation_inherits_vnc_screen_and_rebuilds_domain_xml(monkeypatch, capsys):
+    backend = FakeBackend()
+    monkeypatch.setattr(LocalXvnc, "activate", lambda self: None)
+    ssh_ports = []
+    monkeypatch.setattr(
+        ssh_xterm_vt,
+        "_ssh_port_open",
+        lambda hostname, port: ssh_ports.append((hostname, port)) or True,
+    )
+    windows = []
+    monkeypatch.setattr(SshXtermVt, "callxterm", lambda self, command, name: windows.append((command, name)) or 7)
+    monkeypatch.setitem(runtime_vars._VARS, "SVIRT_HYPERVISOR_SSH_TIMEOUT", 7)
+    virtsh = SshVirtsh(
+        "svirt",
+        {"hostname": "vm-host", "password": "secret"},
+        backend=backend,
+        variables={"QEMURAM": 1024, "QEMUCPUS": 1},
+    )
+    virtsh.add_disk({"file": "/var/lib/libvirt/images/stale.qcow2"})
+
+    assert isinstance(virtsh, SshXtermVt)
+    assert virtsh.screen() is virtsh
+
+    virtsh.activate()
+
+    assert ssh_ports == [("vm-host", 22), ("vm-host", 22)]
+    assert "Wait for SSH on host vm-host (timeout: 7.0)" in capsys.readouterr().err
+    assert "/var/lib/libvirt/images/stale.qcow2" not in virtsh.domain_xml_string()
+    command, name = windows[0]
+    assert "root@vm-host" in command
+    assert name == "ssh:svirt"
+
+
+def test_ssh_virtsh_activation_fails_when_hypervisor_ssh_is_unreachable(monkeypatch):
+    backend = FakeBackend()
+    monkeypatch.setattr(ssh_xterm_vt, "_ssh_port_open", lambda hostname, port: False)
+    monkeypatch.setattr(ssh_xterm_vt, "_sleep", lambda _seconds: None)
+    clock = iter([0.0, 0.0, 1801.0])
+    monkeypatch.setattr(ssh_xterm_vt, "_now", lambda: next(clock))
+    virtsh = SshVirtsh(
+        "svirt",
+        {"hostname": "vm-host"},
+        backend=backend,
+        variables={"QEMURAM": 1024, "QEMUCPUS": 1},
+    )
+
+    with pytest.raises(SshVirtshError, match="hypervisor host vm-host is not reachable after 1800 seconds"):
+        virtsh.activate()
+
+    assert virtsh.domainxml is None

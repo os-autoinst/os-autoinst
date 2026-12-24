@@ -7,15 +7,18 @@ from __future__ import annotations
 from typing import override
 
 from os_autoinst import log
+from os_autoinst import vars as runtime_vars
 from os_autoinst.backend.qemu_params import OVMF_LOCATIONS
 from os_autoinst.console.base import Console
 from os_autoinst.console.ssh_screen import SshScreen
+from os_autoinst.console.ssh_xterm_vt import SshXtermVt
 from os_autoinst.console.virsh_commands import MIN_CMD_OUTPUT_PARTS, VirshCommandMixin
 from os_autoinst.console.virsh_domain_xml import DomainXml, domain_id, masked_xml
 from os_autoinst.console.virsh_errors import SshVirtshError
 from os_autoinst.console.virsh_lifecycle import VirshLifecycleMixin
 
 __all__ = [
+    "DEFAULT_HYPERVISOR_SSH_TIMEOUT",
     "DEFAULT_SERIAL_DEVICE",
     "DEFAULT_SERIAL_PORT",
     "DEFAULT_SSH_PORT",
@@ -29,13 +32,14 @@ __all__ = [
 DEFAULT_SSH_PORT = 22
 DEFAULT_SERIAL_PORT = 1
 DEFAULT_SERIAL_DEVICE = "console"
+DEFAULT_HYPERVISOR_SSH_TIMEOUT = 1800
 UEFI_FIRMWARE_LOCATIONS_NO_SECURE_BOOT = [
     "/usr/share/qemu/ovmf-x86_64-4m-code.bin",
     "/usr/share/qemu/ovmf-x86_64-ms-code.bin",
 ]
 
 
-class SshVirtsh(VirshLifecycleMixin, VirshCommandMixin, Console):
+class SshVirtsh(VirshLifecycleMixin, VirshCommandMixin, SshXtermVt):
     """Hypervisor virsh console management object."""
 
     def __init__(
@@ -65,6 +69,19 @@ class SshVirtsh(VirshLifecycleMixin, VirshCommandMixin, Console):
         """Return SSH port from args defaulting to 22, ignoring SUT_SSH_PORT."""
         port = args.get("port", DEFAULT_SSH_PORT)
         return int(port) if port is not None else DEFAULT_SSH_PORT
+
+    @override
+    def activate(self) -> None:
+        """Wait for the hypervisor SSH port, start Xvnc and the xterm, then build the domain XML."""
+        hostname = str(self.get_ssh_credentials()["hostname"])
+        timeout = runtime_vars.get_var("SVIRT_HYPERVISOR_SSH_TIMEOUT")
+        if timeout is None:
+            timeout = DEFAULT_HYPERVISOR_SSH_TIMEOUT
+        if not self.wait_for_ssh_port(hostname, timeout=timeout, port=self.ssh_port(self.args)):
+            msg = f"backend died: hypervisor host {hostname} is not reachable after {timeout} seconds"
+            raise SshVirtshError(msg)
+        super().activate()
+        self._init_xml()
 
     def _init_ssh(self, args: dict[str, object]) -> None:
         """Initialize SSH credentials for the hypervisor host."""
