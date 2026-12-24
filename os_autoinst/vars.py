@@ -37,8 +37,11 @@ def strip_relaxed_json(s: str) -> str:
         c = s[i]
         if in_string:
             tokens.append(c)
-            escape = not escape if c == "\\" else False
-            if not escape and c == '"':
+            if escape:
+                escape = False
+            elif c == "\\":
+                escape = True
+            elif c == '"':
                 in_string = False
             i += 1
         elif c == '"':

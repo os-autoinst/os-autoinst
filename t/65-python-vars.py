@@ -101,6 +101,20 @@ def test_relaxed_json_decoding_and_roundtrip(tmp_path: Path) -> None:
     assert load_vars(tmp_path / "does_not_exist.json") is False
 
 
+def test_relaxed_json_keeps_escaped_quotes_before_url_and_comment_markers(tmp_path: Path) -> None:
+    content = r"""{
+  "ISOTOVIDEO": "sed -i \"s|http://download.opensuse.org|https://cdn.opensuse.org|g\" /etc/repos",
+  "COMMENTED": "value with // and # and /* markers"
+}"""
+    file_path = tmp_path / "escaped.json"
+    file_path.write_text(content, encoding="utf-8")
+
+    loaded = load_relaxed_json(file_path)
+
+    assert loaded["ISOTOVIDEO"] == 'sed -i "s|http://download.opensuse.org|https://cdn.opensuse.org|g" /etc/repos'
+    assert loaded["COMMENTED"] == "value with // and # and /* markers"
+
+
 def test_secret_hiding_parity(tmp_path: Path) -> None:
     clear_vars()
     set_var("CASEDIR", "/var/lib/openqa/tests")
