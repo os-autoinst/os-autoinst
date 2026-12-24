@@ -328,7 +328,8 @@ class S3270(LocalXvnc):
             delete_lines=delete_lines,
         )
         result: list[str] = []
-        while self._handle_expect_3270_cycle(result, _time(), args):
+        start_time = _time()
+        while self._handle_expect_3270_cycle(result, start_time, args):
             pass
         log.diag("expect_3270 result: " + repr(result))
         return result
@@ -336,11 +337,11 @@ class S3270(LocalXvnc):
     def wait_output(self, timeout: float = 0) -> bool:
         """Wait for host output, returning False when the wait timed out."""
         response = self.send_3270(f"Wait({_perl_number(timeout)},Output)", command_status="any")
-        if response["command_status"] == "ok":
-            return True
         output = response["command_output"]
         if output and re.match(WAIT_TIMED_OUT, str(output[0])):
             return False
+        if response["command_status"] == "ok":
+            return True
         msg = "has the s3270 wait timeout failure response changed?\n" + repr(response)
         raise RuntimeError(msg)
 

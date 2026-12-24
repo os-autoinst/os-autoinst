@@ -223,7 +223,11 @@ def test_sequence_3270_sends_each_command(monkeypatch: pytest.MonkeyPatch):
 def test_wait_output_reports_ok_timeouts_and_changed_responses(monkeypatch: pytest.MonkeyPatch):
     console = make_console()
 
-    monkeypatch.setattr(console, "send_3270", lambda command, command_status: {"command_status": "ok"})
+    monkeypatch.setattr(
+        console,
+        "send_3270",
+        lambda command, command_status: {"command_output": [], "command_status": "ok"},
+    )
     assert console.wait_output() is True
 
     for message in ("Wait: Timed out", "Wait(): Timed out", "Wait(3.5,Output): Timed out"):
@@ -249,6 +253,21 @@ def test_wait_output_reports_ok_timeouts_and_changed_responses(monkeypatch: pyte
     )
     with pytest.raises(RuntimeError, match=re.escape("has the s3270 wait timeout failure response changed?")):
         console.wait_output()
+
+
+def test_wait_output_rejects_a_timed_out_wait_reported_with_an_ok_status(monkeypatch: pytest.MonkeyPatch):
+    console = make_console()
+
+    monkeypatch.setattr(
+        console,
+        "send_3270",
+        lambda command, command_status: {
+            "command_output": ["Wait(3.5,Output): Timed out"],
+            "command_status": "ok",
+        },
+    )
+
+    assert console.wait_output(3.5) is False
 
 
 def test_cp_commands_send_the_expected_sequence(monkeypatch: pytest.MonkeyPatch):
@@ -465,6 +484,20 @@ def test_expect_3270_times_out_after_the_deadline(monkeypatch: pytest.MonkeyPatc
     with pytest.raises(RuntimeError, match=re.escape("expect_3270: timed out.")):
         console.expect_3270(output_delim="never")
     assert "Wait(0,Output)" in responder.commands
+
+
+def test_expect_3270_accumulates_elapsed_time_across_repeated_output_waits(monkeypatch: pytest.MonkeyPatch):
+    console = make_console()
+    install_expect(
+        monkeypatch,
+        console,
+        [["OutputArea", "InputLine", "RUNNING"] for _ in range(20)],
+        [True] * 40,
+        advance=1,
+    )
+
+    with pytest.raises(RuntimeError, match=re.escape("expect_3270: timed out.")):
+        console.expect_3270(output_delim="never", timeout=3)
 
 
 def test_expect_3270_keeps_waiting_until_new_output_arrives(monkeypatch: pytest.MonkeyPatch):
