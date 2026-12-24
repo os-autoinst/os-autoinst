@@ -84,6 +84,16 @@ def test_parse_dom_and_error_lookup():
     assert _find_text(_parse_dom("<Envelope><url>wss://foo</url></Envelope>"), "url") == "wss://foo"
 
 
+def test_soap_element_lookup_ignores_default_namespaces():
+    response = (
+        '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/">'
+        '<soapenv:Body><AcquireTicketResponse xmlns="urn:vim25"><returnval>'
+        "<url>wss://esxi/ticket/abc</url></returnval></AcquireTicketResponse></soapenv:Body>"
+        "</soapenv:Envelope>"
+    )
+    assert _find_text(_parse_dom(response), "url") == "wss://esxi/ticket/abc"
+
+
 def test_without_credentials_keeps_the_rest_of_the_url():
     assert _without_credentials("https://root:secret%23@foo.bar") == "https://foo.bar"
     assert _without_credentials("https://root:secret@foo.bar:443/sdk?x=1") == "https://foo.bar:443/sdk?x=1"

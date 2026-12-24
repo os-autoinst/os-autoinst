@@ -31,13 +31,13 @@ def _parse_dom(body: str) -> Element | None:
 
 
 def _element_text(dom: Element | None, tag: str) -> str | None:
-    """Return the text of the root or first matching descendant element."""
+    """Return the text of the first matching element regardless of XML namespace."""
     if dom is None:
         return None
-    if dom.tag == tag:
-        return dom.text
-    element = dom.find(f".//{tag}")
-    return element.text if element is not None else None
+    for element in dom.iter():
+        if str(element.tag).rsplit("}", 1)[-1] == tag:
+            return element.text
+    return None
 
 
 def _get_vmware_error(dom: Element | None) -> str:
