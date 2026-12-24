@@ -34,6 +34,9 @@ class DummyConsole(Console):
     def ret_positions(self, command, window_name):
         return [command, window_name]
 
+    def ret_kwargs(self, command, domain="default", **kwargs):
+        return [command, domain, kwargs]
+
     def ret_die(self):
         raise RuntimeError("Console explosion")
 
@@ -139,6 +142,16 @@ def test_console_proxy_keeps_plain_positional_calls_positional():
 
     assert proxy.ret_positions("one", "two") == ["one", "two"]
     assert proxy.ret_echo("x", "y") == ["x", "y"]
+
+
+def test_console_proxy_passes_named_arguments_to_var_keyword_methods():
+    proxy = make_proxy()
+
+    assert proxy.ret_kwargs("cmd", "domain", "sshVMwareServer", "wantarray", 1) == [
+        "cmd",
+        "sshVMwareServer",
+        {"wantarray": 1},
+    ]
 
 
 def test_console_proxy_returns_non_callable_attribute_without_calling_it():

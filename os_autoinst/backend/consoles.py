@@ -8,27 +8,31 @@ from collections.abc import Callable
 from os_autoinst.backend.errors import LegacyConsoleError
 
 
-def _keyword_parameters(func: Callable[..., object]) -> frozenset[str]:
-    """Return the parameter names a Perl caller can pass as named arguments."""
+def _keyword_parameters(func: Callable[..., object]) -> tuple[frozenset[str], bool]:
+    """Return the parameter names and whether *func* accepts arbitrary named arguments."""
     try:
         signature = inspect.signature(func)
     except (TypeError, ValueError):
-        return frozenset()
-    return frozenset(
+        return frozenset(), False
+    names = frozenset(
         name
         for name, parameter in signature.parameters.items()
         if parameter.kind in {inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY}
     )
+    accepts_kwargs = any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in signature.parameters.values())
+    return names, accepts_kwargs
 
 
-def _split_perl_arguments(args: list[object], names: frozenset[str]) -> tuple[list[object], dict[str, object]]:
+def _split_perl_arguments(
+    args: list[object], names: frozenset[str], *, accepts_kwargs: bool = False
+) -> tuple[list[object], dict[str, object]]:
     """Split trailing Perl key/value pairs that name method parameters."""
     count = len(args)
     for offset in range(count + 1):
         if (count - offset) % 2:
             continue
         keys = range(offset, count, 2)
-        if all(isinstance(args[index], str) and args[index] in names for index in keys):
+        if all(isinstance(args[index], str) and (accepts_kwargs or args[index] in names) for index in keys):
             return args[:offset], {str(args[index]): args[index + 1] for index in keys}
     return args, {}
 
@@ -179,7 +183,8 @@ class ConsoleBackend:
                 return {"exception": f"{wrapped_call}\nconsole attribute {function_name!r} is not callable"}
             return {"result": attribute}
         try:
-            positional, named = _split_perl_arguments(args, _keyword_parameters(attribute))
+            names, accepts_kwargs = _keyword_parameters(attribute)
+            positional, named = _split_perl_arguments(args, names, accepts_kwargs=accepts_kwargs)
             res = attribute(*positional, **named)
         except Exception as exc:  # ruff: ignore[blind-except]
             return {"exception": f"{wrapped_call}\n{exc}"}
