@@ -22,7 +22,7 @@ use Term::ANSIColor;
 use Exporter 'import';
 
 our $VERSION;
-our @EXPORT_OK = qw(diag fctres fctinfo fctwarn modstate save_vars);
+our @EXPORT_OK = qw(diag fctres fctinfo fctwarn modstate save_vars scale_timeout);
 
 require IPC::System::Simple;
 use log;
@@ -343,6 +343,10 @@ sub save_json_file ($result, $fn) {
     print $fd $json;
     close $fd;
     return rename "$fn.new", $fn;
+}
+
+sub scale_timeout ($timeout) {
+    return $timeout * ($vars{TIMEOUT_SCALE} // 1);
 }
 
 =head2 random_string

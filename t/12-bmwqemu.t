@@ -20,6 +20,7 @@ use Mojo::File qw(path);
 use Mojo::JSON qw(decode_json);
 use Cpanel::JSON::XS ();
 use Test::Warnings qw(warning :report_warnings);
+use bmwqemu qw(scale_timeout);
 
 $ENV{OS_AUTOINST_IMPL_AUTOTEST} //= 'legacy';
 my $toplevel_dir = abs_path(dirname(__FILE__) . '/..');
@@ -85,6 +86,16 @@ subtest 'update_line_number' => sub {
     ok !bmwqemu::update_line_number(), 'update_line_number needs current_test defined';
     $autotest::current_test = {script => 'my/module.pm', name => 'module'};
     stderr_like { bmwqemu::update_line_number() } qr{\[step:-,module,1\].*bmwqemu.t.*called.*subtest}, 'update_line_number identifies caller scope';
+};
+
+subtest 'scale_timeout' => sub {
+    delete $bmwqemu::vars{TIMEOUT_SCALE};
+    is scale_timeout(30), 30, 'timeout unchanged without TIMEOUT_SCALE';
+    is bmwqemu::scale_timeout(30), 30, 'fully qualified helper available without TIMEOUT_SCALE';
+    $bmwqemu::vars{TIMEOUT_SCALE} = 2;
+    is scale_timeout(30), 60, 'exported helper scales timeout by TIMEOUT_SCALE';
+    is bmwqemu::scale_timeout(7.5), 15, 'fractional timeout scaled by TIMEOUT_SCALE';
+    delete $bmwqemu::vars{TIMEOUT_SCALE};
 };
 
 subtest 'CASEDIR is mandatory' => sub {

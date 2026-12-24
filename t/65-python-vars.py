@@ -1,11 +1,13 @@
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
+# ruff: file-ignore[import-private-name]
 
 import os
 from pathlib import Path
 
 import pytest
 
+from os_autoinst.testapi_vars import _scale_timeout
 from os_autoinst.vars import (
     Vars,
     clear_vars,
@@ -206,3 +208,14 @@ def test_vars_class_and_branches(tmp_path: Path) -> None:
     clear_vars()
     set_var("KEY", "VAL")
     assert to_dict() == {"KEY": "VAL"}
+
+
+def test_scale_timeout_with_and_without_timeout_scale() -> None:
+    clear_vars()
+    assert _scale_timeout(30) == 30
+    assert _scale_timeout(7.5) == pytest.approx(7.5)
+    set_var("TIMEOUT_SCALE", 2)
+    assert _scale_timeout(30) == 60
+    set_var("TIMEOUT_SCALE", "2.5")
+    assert _scale_timeout(10) == pytest.approx(25)
+    clear_vars()
