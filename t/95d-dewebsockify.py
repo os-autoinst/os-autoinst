@@ -160,7 +160,9 @@ def test_handshake_request() -> None:
 
 def test_read_headers() -> None:
     sock = FakeSocket(b"HTTP/1.1 101 Switching Protocols\r\n\r\nrest")
-    assert b"\r\n\r\n" in dewebsockify._read_headers(sock)
+    headers, remainder = dewebsockify._read_headers(sock)
+    assert b"\r\n\r\n" in headers
+    assert remainder == b"rest"
     with pytest.raises(ConnectionError, match="handshake failed"):
         dewebsockify._read_headers(FakeSocket(b""))
 
@@ -196,6 +198,11 @@ def test_connect(monkeypatch: pytest.MonkeyPatch) -> None:
     connection = dewebsockify.connect("ws://example.com/path", "cookie", insecure=False)
     assert isinstance(connection, dewebsockify.WebSocketConnection)
     assert b"GET /path HTTP/1.1" in sock.sent
+
+    banner = FakeSocket(b"HTTP/1.1 101 Switching Protocols\r\n\r\n" + frame(2, b"RFB 003.008\n"))
+    monkeypatch.setattr(dewebsockify, "_open_socket", lambda host, port, secure, insecure: banner)
+    pipelined = dewebsockify.connect("ws://example.com/path", None, insecure=False)
+    assert pipelined.recv() == b"RFB 003.008\n"
 
     failing = FakeSocket(b"HTTP/1.1 403 Forbidden\r\n\r\n")
     monkeypatch.setattr(dewebsockify, "_open_socket", lambda host, port, secure, insecure: failing)

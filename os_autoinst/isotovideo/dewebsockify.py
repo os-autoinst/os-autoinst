@@ -116,10 +116,10 @@ class _FileLogger:
 class WebSocketConnection:
     """Minimal RFC 6455 client connection over an existing socket."""
 
-    def __init__(self, sock: socket.socket) -> None:
-        """Store the connected socket and an empty receive buffer."""
+    def __init__(self, sock: socket.socket, initial: bytes = b"") -> None:
+        """Store the connected socket and any bytes already read past the handshake."""
         self.sock = sock
-        self._buffer = b""
+        self._buffer = initial
         self.closed = False
 
     def fileno(self) -> int:
@@ -239,14 +239,15 @@ def _handshake_request(host: str, path: str, cookie: str | None, key: str) -> by
     return ("\r\n".join(headers) + "\r\n\r\n").encode()
 
 
-def _read_headers(sock: socket.socket) -> bytes:
+def _read_headers(sock: socket.socket) -> tuple[bytes, bytes]:
     data = b""
     while b"\r\n\r\n" not in data:
         chunk = sock.recv(4096)
         if not chunk:
             raise ConnectionError(ERR_HANDSHAKE)
         data += chunk
-    return data
+    head, _, remainder = data.partition(b"\r\n\r\n")
+    return head + b"\r\n\r\n", remainder
 
 
 def _open_socket(host: str, port: int, *, secure: bool, insecure: bool) -> socket.socket:
@@ -269,12 +270,12 @@ def connect(ws_url: str, cookie: str | None = None, *, insecure: bool = False) -
     sock = _open_socket(host, port, secure=secure, insecure=insecure)
     key = base64.b64encode(os.urandom(16)).decode()
     sock.sendall(_handshake_request(parsed.netloc, parsed.path, cookie, key))
-    response = _read_headers(sock)
+    response, initial = _read_headers(sock)
     status = response.split(b"\r\n", 1)[0]
     if b" 101 " not in status:
         sock.close()
         raise ConnectionError(status.decode(errors="replace"))
-    return WebSocketConnection(sock)
+    return WebSocketConnection(sock, initial)
 
 
 def _connect_with_log(log: Logger, ws_url: str, cookie: str | None, *, insecure: bool) -> Connection | None:
