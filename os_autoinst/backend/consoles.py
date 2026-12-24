@@ -171,13 +171,19 @@ class ConsoleBackend:
         args = list(raw_args) if isinstance(raw_args, (list, tuple)) else []
         try:
             target = self.console(console_name)
-            func = getattr(target, function_name)
-            positional, named = _split_perl_arguments(args, _keyword_parameters(func))
-            res = func(*positional, **named)
+            attribute = getattr(target, function_name)
         except Exception as exc:  # ruff: ignore[blind-except]
             return {"exception": f"{wrapped_call}\n{exc}"}
-        else:
-            return {"result": res}
+        if not callable(attribute):
+            if args:
+                return {"exception": f"{wrapped_call}\nconsole attribute {function_name!r} is not callable"}
+            return {"result": attribute}
+        try:
+            positional, named = _split_perl_arguments(args, _keyword_parameters(attribute))
+            res = attribute(*positional, **named)
+        except Exception as exc:  # ruff: ignore[blind-except]
+            return {"exception": f"{wrapped_call}\n{exc}"}
+        return {"result": res}
 
     def backend_proxy_console_call(self, wrapped_call: dict[str, object]) -> dict[str, object]:
         """Alias for proxy_console_call matching the isotovideo command name."""

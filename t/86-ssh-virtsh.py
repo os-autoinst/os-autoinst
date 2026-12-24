@@ -6,9 +6,11 @@ import pytest
 from svirt_virtsh_fakes import FakeBackend
 
 from os_autoinst import vars as runtime_vars
+from os_autoinst.backend.consoles import ConsoleBackend
 from os_autoinst.backend.errors import BackendError
 from os_autoinst.console import ssh_xterm_vt
 from os_autoinst.console.local_xvnc import LocalXvnc
+from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.console.ssh_virtsh import (
     DEFAULT_HYPERVISOR_SSH_TIMEOUT,
     DEFAULT_SERIAL_DEVICE,
@@ -250,6 +252,19 @@ def test_ssh_virtsh_activation_inherits_vnc_screen_and_rebuilds_domain_xml(monke
     command, name = windows[0]
     assert "root@vm-host" in command
     assert name == "ssh:svirt"
+
+
+def test_console_proxy_returns_plain_virtsh_name_attribute():
+    backend = ConsoleBackend()
+    backend.console_registry = ConsoleRegistry(
+        {"svirt": {"class": "SshVirtsh", "args": {"hostname": "vm-host", "name": "openQA-SUT-7"}}},
+        classes={"SshVirtsh": SshVirtsh},
+        env={"OS_AUTOINST_IMPL_CONSOLE_SVIRT": "python"},
+    )
+
+    assert backend.proxy_console_call({"console": "svirt", "function": "name", "args": []}) == {
+        "result": "openQA-SUT-7"
+    }
 
 
 def test_ssh_virtsh_activation_fails_when_hypervisor_ssh_is_unreachable(monkeypatch):
