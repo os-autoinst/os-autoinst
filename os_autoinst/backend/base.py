@@ -15,7 +15,7 @@ from typing import Self
 
 from os_autoinst import core, ipc, log, needle, state
 from os_autoinst.backend.abstract import AbstractBackend
-from os_autoinst.backend.capture import CaptureBackend, NamedSelect, _fileno
+from os_autoinst.backend.capture import CaptureBackend, NamedSelect, _fileno, _variable_number
 from os_autoinst.backend.consoles import ConsoleBackend
 from os_autoinst.backend.errors import (
     ERR_CLOSE,
@@ -93,7 +93,7 @@ class Backend(SshConnectionMixin, AbstractBackend, CaptureBackend, ScreenshotBac
         self.variables = variables or {}
         self.update_request_interval = 0.0
         self.last_update_request = float("-inf")
-        self.screenshot_interval = 0.5
+        self.screenshot_interval = _variable_number(self.variables, "SCREENSHOTINTERVAL", 0.5) or 0.5
         self.last_screenshot: float | None = None
         self.last_image: object = None
         self.last_image_data: bytes | None = None
@@ -115,12 +115,12 @@ class Backend(SshConnectionMixin, AbstractBackend, CaptureBackend, ScreenshotBac
         self.vtt_caption_file: object = None
         self.min_image_similarity = 10_000
         self.min_video_similarity = 10_000
-        self.xres = self.variables.get("XRES", 1024)
-        self.yres = self.variables.get("YRES", 768)
-        self.stall_detect_factor = self.variables.get("STALL_DETECT_FACTOR", 20)
-        self.needle_check_factor = self.variables.get("NEEDLE_CHECK_FACTOR", 1)
-        self.wait_time_limit = self.variables.get("_CHKSEL_RATE_WAIT_TIME", 30)
-        self.hits_limit = self.variables.get("_CHKSEL_RATE_HITS", 30_000)
+        self.xres = int(_variable_number(self.variables, "XRES", 1024))
+        self.yres = int(_variable_number(self.variables, "YRES", 768))
+        self.stall_detect_factor = _variable_number(self.variables, "STALL_DETECT_FACTOR", 20)
+        self.needle_check_factor = _variable_number(self.variables, "NEEDLE_CHECK_FACTOR", 1)
+        self.wait_time_limit = _variable_number(self.variables, "_CHKSEL_RATE_WAIT_TIME", 30)
+        self.hits_limit = int(_variable_number(self.variables, "_CHKSEL_RATE_HITS", 30_000))
         self.cmdpipe: int | None = None
         self.rsppipe: int | None = None
         self.select_read = NamedSelect()
@@ -349,7 +349,7 @@ class Backend(SshConnectionMixin, AbstractBackend, CaptureBackend, ScreenshotBac
         self.select_write.add(self.cmdpipe, "baseclass::cmdpipe")
         self.last_update_request = float("-inf")
         self.last_screenshot = None
-        self.screenshot_interval = self.variables.get("SCREENSHOTINTERVAL") or 0.5
+        self.screenshot_interval = _variable_number(self.variables, "SCREENSHOTINTERVAL", 0.5) or 0.5
         self.update_request_interval = self.screenshot_interval / 2
         self.console_registry.attach(self)
         ipc.set_interleaved_command_handler(self.interleaved_cmds)

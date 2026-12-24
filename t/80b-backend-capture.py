@@ -3,6 +3,7 @@
 
 # ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
 import os
+import signal
 import socket
 import time
 
@@ -44,6 +45,58 @@ def test_capture_helpers(monkeypatch):
     assert backend.last_screenshot == now
     backend.last_screenshot = now - 2
     assert backend._maybe_capture_screenshot(now, []) == 1
+
+
+def test_string_job_variables_become_numeric_capture_settings(monkeypatch):
+    backend = make_backend(
+        monkeypatch,
+        variables={
+            "XRES": "1280",
+            "YRES": "800",
+            "STALL_DETECT_FACTOR": "2.5",
+            "NEEDLE_CHECK_FACTOR": "3",
+            "_CHKSEL_RATE_WAIT_TIME": "5",
+            "_CHKSEL_RATE_HITS": "20",
+            "SCREENSHOTINTERVAL": "2",
+        },
+    )
+    assert backend.xres == 1280
+    assert backend.yres == 800
+    assert backend.stall_detect_factor == pytest.approx(2.5)
+    assert backend.needle_check_factor == pytest.approx(3.0)
+    assert backend.wait_time_limit == pytest.approx(5.0)
+    assert backend.hits_limit == 20
+    assert backend.screenshot_interval == pytest.approx(2.0)
+
+
+def test_read_set_accepts_string_rate_limits(monkeypatch):
+    backend = make_backend(monkeypatch, variables={"_CHKSEL_RATE_WAIT_TIME": "5", "_CHKSEL_RATE_HITS": "2"})
+    buckets = {"TIME": 0, "BUCKET": {42: 2}}
+    monkeypatch.setattr(backend, "check_socket", lambda *_args, **_kwargs: True)
+    with pytest.raises(ConsoleReadError, match="hit the read attempts threshold"):
+        backend._handle_read_set([42], buckets)
+
+
+def test_run_reads_string_screenshot_interval(monkeypatch):
+    backend = make_backend(monkeypatch, variables={"SCREENSHOTINTERVAL": "2"})
+    cmd_parent, cmd_child = socket.socketpair()
+    rsp_parent, rsp_child = socket.socketpair()
+    previous_handler = signal.getsignal(signal.SIGTERM)
+    monkeypatch.setattr(backend, "run_capture_loop", lambda: None)
+    try:
+        backend.run(cmd_child, rsp_child)
+    finally:
+        signal.signal(signal.SIGTERM, previous_handler)
+        monkeypatch.setattr(backend_base, "_CURRENT", None)
+        for sock in (cmd_parent, cmd_child, rsp_parent, rsp_child):
+            sock.close()
+    assert backend.screenshot_interval == pytest.approx(2.0)
+    assert backend.update_request_interval == pytest.approx(1.0)
+
+
+def test_invalid_numeric_job_variable_fails_clearly(monkeypatch):
+    with pytest.raises(BackendError, match="invalid numeric value for backend variable _CHKSEL_RATE_WAIT_TIME"):
+        make_backend(monkeypatch, variables={"_CHKSEL_RATE_WAIT_TIME": "soon"})
 
 
 def test_do_capture_and_loop(monkeypatch):

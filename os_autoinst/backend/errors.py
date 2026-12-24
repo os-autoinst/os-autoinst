@@ -10,6 +10,7 @@ EXIT_STATUS_TEST_FAILED = 101
 ERR_UNKNOWN_COMMAND = "not supported command: {name}"
 ERR_UNKNOWN_BACKEND = "Can't locate backend/{name}.pm in @INC"
 ERR_ONLY_ONE = "there can be only one!"
+ERR_INVALID_NUMERIC_VARIABLE = "invalid numeric value for backend variable {name}: {value!r}"
 ERR_NO_COMMAND = "no command in {command}"
 ERR_CLOSE = "close {error}"
 ERR_NO_CONSOLE = "unknown console '{name}': not configured"

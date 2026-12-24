@@ -12,6 +12,7 @@ import time
 from os_autoinst import ipc, log
 from os_autoinst.backend.errors import (
     ERR_ENCODER_WRITE,
+    ERR_INVALID_NUMERIC_VARIABLE,
     ERR_READ_ATTEMPTS,
     ERR_READ_SOCKET,
     ERR_WRITE_SOCKET,
@@ -25,6 +26,17 @@ _MAGIC_MIN_VIDEO_SIMILARITY = 50
 
 def _fileno(handle: object) -> int:
     return handle if isinstance(handle, int) else int(handle.fileno())
+
+
+def _variable_number(variables: dict[str, object], name: str, default: float) -> float:
+    """Return a numeric job variable, using the default when it is unset or empty."""
+    value = variables.get(name)
+    if value is None or not str(value):
+        return default
+    try:
+        return float(str(value))
+    except (TypeError, ValueError) as err:
+        raise BackendError(ERR_INVALID_NUMERIC_VARIABLE.format(name=name, value=value)) from err
 
 
 class NamedSelect:
