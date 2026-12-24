@@ -118,6 +118,27 @@ CURRENT_CONSOLE_PM = textwrap.dedent(
     """
 ).lstrip()
 
+SELECT_CONSOLE_PM = textwrap.dedent(
+    """
+    package select_console_user;
+    use feature 'signatures';
+    use testapi;
+    sub new ($class) { bless {}, $class }
+    sub run ($self) {
+        testapi::set_distribution(bless {}, 'select_console_distri');
+        my $svirt = testapi::select_console('svirt');
+        die 'testapi::select_console did not return a backend::console_proxy'
+          unless ref $svirt eq 'backend::console_proxy';
+        my $name = $svirt->name;
+        die "console proxy lost the console name: $name" unless $name eq 'svirt';
+        die 'testapi::select_console did not share the console proxy cache'
+          unless testapi::console('svirt') == $svirt;
+        return {name => $name};
+    }
+    1;
+    """
+).lstrip()
+
 RPC_CONSOLE_PM = textwrap.dedent(
     """
     package rpc_console;
@@ -168,6 +189,8 @@ class FakeBackend:
         self.console_calls.append(wrapped_call)
         if function == "explode":
             return {"exception": "console exploded"}
+        if function == "name":
+            return {"result": self.console_calls[-1]["console"]}
         return {"result": "png" if function == "screenshot" else ["first", "second"]}
 
 
@@ -394,13 +417,38 @@ def test_testapi_console_defaults_to_the_current_console(tmp_path: Path, monkeyp
     ]
 
 
+def test_select_console_returns_the_cached_console_proxy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = FakeBackend()
+    command_handler.set_backend(backend)
+    monkeypatch.setattr(testapi_console, "_current_console", None)  # ruff: ignore[private-member-access]
+    selected: list[dict[str, object]] = []
+
+    def record_select(cmd: str, payload: dict[str, object] | None = None) -> dict[str, object]:
+        selected.append({"cmd": cmd, **(payload or {})})
+        return {}
+
+    monkeypatch.setattr(autotest, "query_isotovideo", record_select)
+    (tmp_path / "select_console_user.pm").write_text(SELECT_CONSOLE_PM, encoding="utf-8")
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    try:
+        assert host.load_module("select_console_user.pm")["status"] == "ok"
+        response = host.run_module("select_console_user")
+    finally:
+        host.close()
+    assert response["status"] == "ok", response.get("message")
+    assert response["ret"] == {"name": "svirt"}
+    assert selected == [{"cmd": "backend_select_console", "testapi_console": "svirt"}]
+    assert backend.console_calls == [{"console": "svirt", "function": "name", "args": [], "wantarray": False}]
+
+
 def test_testapi_console_is_generated_once_and_no_longer_forwarded() -> None:
     source = perl_forwarders.render("testapi")
     assert source.count("sub console ") == 1
     assert "_rpc('console'," not in source
     assert "our %testapi_console_proxies;" in source
     assert "sub current_console " in source
-    assert "sub select_console " in source
+    assert "return _console_proxy($console);" in source
 
 
 def test_missing_backend_method_and_module_attribute_fail_loudly() -> None:

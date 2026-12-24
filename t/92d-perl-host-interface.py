@@ -182,7 +182,8 @@ CONSOLE_USER_PM = textwrap.dedent(
     sub new ($class) { bless {}, $class }
     sub run ($self, $run_args = undef) {
         testapi::set_distribution(customdistri->new());
-        testapi::select_console('root-console');
+        my $proxy = testapi::select_console('root-console');
+        die 'select_console did not return a console proxy' unless ref $proxy eq 'backend::console_proxy';
         die 'activation hook not called' unless testapi::get_var('ACTIVATED') eq 'root-console';
         die 'selection hook not called' unless testapi::get_var('SELECTED') eq 'root-console';
         die 'selected console not tracked' unless $autotest::selected_console eq 'root-console';
