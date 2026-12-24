@@ -358,13 +358,17 @@ def _perl_test_proxy(category: str) -> BaseTest:
             return host.is_applicable(self.class_name, self.script)  # type: ignore[attr-defined]
 
         def run(self, run_args: object = None) -> None:
-            response = host.run_module(self.class_name, run_args, self.script)  # type: ignore[attr-defined]
+            response = host.run_module(  # type: ignore[attr-defined]
+                self.class_name, run_args, self.script, category=self.category, name=self.name
+            )
             if response.get("status") != "ok":
                 msg = str(response.get("message") or f"test module {self.class_name} failed")
                 raise RuntimeError(msg)
 
         def post_fail_hook(self) -> int:
-            host.post_fail_hook(self.class_name, self.script)  # type: ignore[attr-defined]
+            host.post_fail_hook(  # type: ignore[attr-defined]
+                self.class_name, self.script, category=self.category, name=self.name
+            )
             return 1
 
     return PerlTestProxy(category=category)

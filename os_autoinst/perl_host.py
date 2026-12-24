@@ -156,6 +156,14 @@ RUNNER = textwrap.dedent(
 
     my $run_args;
 
+    sub _new_test ($class, $req) {
+        my $test = $class->can('new') ? $class->new() : bless {}, $class;
+        $test->{name} = $req->{name} if defined $req->{name};
+        $test->{category} = $req->{category} if defined $req->{category};
+        $test->{script} = $req->{script} if defined $req->{script};
+        return $test;
+    }
+
     sub _handle_cmd ($req) {
         my $status = 'ok';
         my $message;
@@ -178,23 +186,21 @@ RUNNER = textwrap.dedent(
                 $ret = _lookup_callback($req->{handle})->(@{$req->{args} // []});
             }
             elsif ($req->{cmd} eq 'run_module') {
-                my $class = $req->{class};
-                my $test = $class->can('new') ? $class->new() : bless {}, $class;
+                my $test = _new_test($req->{class}, $req);
+                $autotest::current_test = $test;
                 $ret = defined $run_args ? $test->run($run_args) : $test->run();
             }
             elsif ($req->{cmd} eq 'test_flags') {
-                my $class = $req->{class};
-                my $test = $class->can('new') ? $class->new() : bless {}, $class;
+                my $test = _new_test($req->{class}, $req);
                 $ret = $test->can('test_flags') ? $test->test_flags() : {};
             }
             elsif ($req->{cmd} eq 'is_applicable') {
-                my $class = $req->{class};
-                my $test = $class->can('new') ? $class->new() : bless {}, $class;
+                my $test = _new_test($req->{class}, $req);
                 $ret = $test->can('is_applicable') ? $test->is_applicable() : 1;
             }
             elsif ($req->{cmd} eq 'post_fail_hook') {
-                my $class = $req->{class};
-                my $test = $class->can('new') ? $class->new() : bless {}, $class;
+                my $test = _new_test($req->{class}, $req);
+                $autotest::current_test = $test;
                 $ret = $test->can('post_fail_hook') ? $test->post_fail_hook() : 1;
             }
             elsif ($req->{cmd} eq 'sync_vars') {
@@ -580,18 +586,41 @@ class PerlHost:
         """Load and compile one Perl test module in the child."""
         return self._request_with_vars({"cmd": "load_module", "script": script})
 
-    def run_module(self, class_name: str, run_args: object = None, script: str | None = None) -> dict[str, object]:
+    def run_module(
+        self,
+        class_name: str,
+        run_args: object = None,
+        script: str | None = None,
+        *,
+        category: str | None = None,
+        name: str | None = None,
+    ) -> dict[str, object]:
         """Instantiate and run one test module class in the Perl child."""
         return self._request_with_vars({
             "cmd": "run_module",
             "class": class_name,
             "run_args": run_args,
             "script": script,
+            "category": category,
+            "name": name,
         })
 
-    def post_fail_hook(self, class_name: str, script: str | None = None) -> dict[str, object]:
+    def post_fail_hook(
+        self,
+        class_name: str,
+        script: str | None = None,
+        *,
+        category: str | None = None,
+        name: str | None = None,
+    ) -> dict[str, object]:
         """Run post_fail_hook of one test module class in the Perl child."""
-        return self._request_with_vars({"cmd": "post_fail_hook", "class": class_name, "script": script})
+        return self._request_with_vars({
+            "cmd": "post_fail_hook",
+            "class": class_name,
+            "script": script,
+            "category": category,
+            "name": name,
+        })
 
     def test_flags(self, class_name: str, script: str | None = None) -> dict[str, object]:
         """Return the test flags of one Perl test module."""
