@@ -317,7 +317,7 @@ sub _dispatch ($self, $method, @args) {
 }
 
 sub AUTOLOAD ($self, @args) {
-    my ($method) = our $AUTOLOAD =~ /::([^:]+)$/;
+    my $method = (split /::/, our $AUTOLOAD)[-1];
     my $class = _target_class($self);
     my $override = $class ? $class->can($method) : undef;
     return $override->($self, @args) if $override;
@@ -701,7 +701,7 @@ our $AUTOLOAD;
 sub new ($class, $value) { bless {%$value}, $class }
 sub DESTROY ($self) { }
 sub AUTOLOAD ($self, @args) {
-    my ($method) = $AUTOLOAD =~ /::([^:]+)$/;
+    my $method = (split /::/, $AUTOLOAD)[-1];
     return needle::_rpc('object_method', $self->{handle}, $method, @args);
 }
 """

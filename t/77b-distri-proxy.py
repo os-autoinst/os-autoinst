@@ -20,11 +20,15 @@ if TYPE_CHECKING:
 DISTRI_ROOT = Path.home() / "local/os-autoinst"
 
 FIXTURE_DISTRI = textwrap.dedent(
-    """
+    r"""
     package fixturedistri;
     use Mojo::Base 'distribution', -signatures;
 
     sub perl_only ($self) { return 'perl:' . ($self->{marker} // '') }
+    sub stale_capture ($self) {
+        'installation' =~ m/^(\w+)-(console)/;
+        return $1;
+    }
     1;
     """
 ).lstrip()
@@ -66,6 +70,8 @@ PROXY_MAIN_PM = textwrap.dedent(
     die 'hash fields are not the distribution fields' unless $first->{serial_term_prompt} eq '> ';
     $testapi::distri->{marker} = 'changed';
     die 'Perl override did not see the proxy field' unless $testapi::distri->perl_only eq 'perl:changed';
+    'previous-capture' =~ /(previous)/;
+    die 'AUTOLOAD polluted Perl capture $1' unless $testapi::distri->stale_capture eq 'previous';
 
     my $second = overridedistri->new;
     testapi::set_distribution($second);
@@ -179,6 +185,8 @@ def test_proxy_renders_every_python_distribution_method() -> None:
         assert f"sub {name} ($self, @args)" in source
     assert "sub set_distribution (@args)" in source
     assert "testapi::Distribution::_wrap($target)" in source
+    assert "our $AUTOLOAD =~ /::" not in source
+    assert "our $AUTOLOAD =~ /::" not in perl_forwarders.render("needle")
 
     forwarder = perl_forwarders.render("distribution")
     assert "sub new ($class, @args) { return bless {}, $class }" in forwarder
