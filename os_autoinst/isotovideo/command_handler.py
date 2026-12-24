@@ -61,6 +61,11 @@ def set_backend(backend: Backend | None) -> None:
     _backend = backend
 
 
+def registered_backend() -> Backend | None:
+    """Return the registered backend, or None when this process does not own one."""
+    return _backend
+
+
 def get_backend() -> Backend:
     """Return the registered backend or fail when none is configured."""
     return _require_backend()

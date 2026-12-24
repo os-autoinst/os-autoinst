@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from os_autoinst import autotest
 from os_autoinst.isotovideo import command_handler
 
 if TYPE_CHECKING:
@@ -42,10 +43,21 @@ def _unwrap_console_result(result: object, *, wantarray: bool) -> object:
     return [result] if wantarray else result
 
 
+def _console_reply(wrapped_call: dict[str, object]) -> dict[str, object]:
+    """Ask the local backend, or the backend behind isotovideo when running in a test host."""
+    backend = command_handler.registered_backend()
+    if backend is not None:
+        return backend.proxy_console_call(wrapped_call)
+    reply = autotest.query_isotovideo("backend_proxy_console_call", wrapped_call)
+    if not isinstance(reply, dict):
+        message = f"backend returned no console reply: {reply!r}"
+        raise TypeError(message)
+    return reply
+
+
 def console_call(console: str, function: str, args: list[object], wantarray: int) -> object:
     """Forward one console method call to the backend and unwrap its reply."""
-    backend = command_handler.get_backend()
-    reply = backend.proxy_console_call({
+    reply = _console_reply({
         "console": console,
         "function": function,
         "args": args,

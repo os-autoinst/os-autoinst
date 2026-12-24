@@ -5,12 +5,14 @@
 
 from __future__ import annotations
 
+import socket
 import textwrap
+import threading
 from typing import TYPE_CHECKING
 
 import pytest
 
-from os_autoinst import perl_forwarders, perl_host, testapi_console
+from os_autoinst import autotest, ipc, perl_forwarders, perl_host, testapi_console
 from os_autoinst.backend import perl_compat, svirt
 from os_autoinst.isotovideo import command_handler
 
@@ -116,6 +118,22 @@ CURRENT_CONSOLE_PM = textwrap.dedent(
     """
 ).lstrip()
 
+RPC_CONSOLE_PM = textwrap.dedent(
+    """
+    package rpc_console;
+    use feature 'signatures';
+    use backend::console_proxy;
+    sub new ($class) { bless {}, $class }
+    sub run ($self) {
+        my $proxy = backend::console_proxy->new('x3270');
+        my $scalar = $proxy->screenshot;
+        my @list = $proxy->list;
+        return {scalar => $scalar, list => join(',', @list)};
+    }
+    1;
+    """
+).lstrip()
+
 
 class FakeBackend:
     """Record forwarded backend and console calls for one Perl host run."""
@@ -155,9 +173,23 @@ class FakeBackend:
 
 @pytest.fixture(autouse=True)
 def _reset_backend() -> None:
-    previous = command_handler._backend  # ruff: ignore[private-member-access]
+    previous = command_handler.registered_backend()
     yield
     command_handler.set_backend(previous)
+
+
+def _serve_backend_console_rpc(
+    sock: socket.socket, backend: FakeBackend, calls: list[dict[str, object]], count: int
+) -> None:
+    for _ in range(count):
+        request = ipc.read_json(sock)
+        assert request is not None
+        calls.append(request)
+        try:
+            reply = backend.proxy_console_call(request)
+        except (KeyError, TypeError) as exc:
+            reply = {"exception": f"fake backend failed: {exc!r}"}
+        ipc.send_json(sock, {"ret": reply, "json_cmd_token": request["json_cmd_token"]})
 
 
 def test_every_distri_import_has_a_generated_forwarder() -> None:
@@ -240,6 +272,73 @@ def test_backend_and_console_calls_reach_python(tmp_path: Path) -> None:
         ("proxy_console_call", ("screenshot",)),
         ("proxy_console_call", ("list",)),
     ]
+
+
+def test_perl_host_console_call_reaches_a_backend_through_isotovideo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command_handler.set_backend(None)
+    backend = FakeBackend()
+    requests: list[dict[str, object]] = []
+    local, peer = socket.socketpair()
+    monkeypatch.setattr(autotest, "isotovideo", local)
+    (tmp_path / "rpc_console.pm").write_text(RPC_CONSOLE_PM, encoding="utf-8")
+    host = perl_host.PerlHost(casedir=tmp_path)
+    host.start()
+    server = threading.Thread(target=_serve_backend_console_rpc, args=(peer, backend, requests, 2), daemon=True)
+    server.start()
+    try:
+        assert host.load_module("rpc_console.pm")["status"] == "ok"
+        response = host.run_module("rpc_console")
+    finally:
+        host.close()
+        server.join(timeout=10)
+        local.close()
+        peer.close()
+    assert not server.is_alive()
+    assert response["status"] == "ok", response.get("message")
+    assert response["ret"] == {"scalar": "png", "list": "first,second"}
+    assert [request["cmd"] for request in requests] == ["backend_proxy_console_call", "backend_proxy_console_call"]
+    assert all(request.get("json_cmd_token") for request in requests)
+    assert [
+        {key: value for key, value in call.items() if key != "json_cmd_token"} for call in backend.console_calls
+    ] == [
+        {
+            "cmd": "backend_proxy_console_call",
+            "console": "x3270",
+            "function": "screenshot",
+            "args": [],
+            "wantarray": False,
+        },
+        {
+            "cmd": "backend_proxy_console_call",
+            "console": "x3270",
+            "function": "list",
+            "args": [],
+            "wantarray": True,
+        },
+    ]
+
+
+def test_console_call_uses_a_registered_local_backend_instead_of_isotovideo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backend = FakeBackend()
+    command_handler.set_backend(backend)
+
+    def fail_query(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("console_call queried isotovideo despite a registered local backend")
+
+    monkeypatch.setattr(autotest, "query_isotovideo", fail_query)
+    assert perl_compat.console_call("x3270", "screenshot", [], 0) == "png"
+    assert backend.console_calls == [{"console": "x3270", "function": "screenshot", "args": [], "wantarray": False}]
+
+
+def test_console_call_rejects_a_reply_without_a_console_payload(monkeypatch: pytest.MonkeyPatch) -> None:
+    command_handler.set_backend(None)
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda *_args, **_kwargs: None)
+    with pytest.raises(TypeError, match="backend returned no console reply"):
+        perl_compat.console_call("x3270", "screenshot", [], 0)
 
 
 def test_console_exception_reaches_perl(tmp_path: Path) -> None:
