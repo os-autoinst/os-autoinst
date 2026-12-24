@@ -9,3 +9,7 @@ class VNCSetupError(RuntimeError):
 
 class VNCProtocolError(RuntimeError):
     """The server sent data that does not follow the RFB protocol."""
+
+
+class VNCClosedError(RuntimeError):
+    """The VNC server closed the connection or no connection exists."""

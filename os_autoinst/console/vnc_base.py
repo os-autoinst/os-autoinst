@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import time
 from typing import override
@@ -11,6 +12,7 @@ from typing import override
 from os_autoinst import log
 from os_autoinst.console.base import Console
 from os_autoinst.console.vnc import VNC
+from os_autoinst.console.vnc_errors import VNCClosedError
 
 VNC_TYPING_LIMIT_DEFAULT = 30
 DEFAULT_MAX_INTERVAL = 250
@@ -194,13 +196,25 @@ class VncBase(Console):
         self.vnc.login(args.get("connect_timeout"))  # type: ignore[arg-type]
         return self.vnc
 
+    def _release_closed_connection(self, err: VNCClosedError) -> None:
+        """Drop a VNC connection that the server closed and allow reactivation."""
+        log.diag(f"VNC connection closed: {err}")
+        if self.vnc is not None and self.vnc.socket is not None:
+            with contextlib.suppress(OSError):
+                self.vnc.socket.close()
+        self.vnc = None
+        self.activated = False
+
     def request_screen_update(self, args: dict[str, object] | None = None) -> None:
         """Drain the socket and request one incremental screen update."""
         if self.vnc is None:
             return
-        self.vnc.update_framebuffer()
-        incremental = args.get("incremental") if args else None
-        self.vnc.send_update_request(incremental)  # type: ignore[arg-type]
+        try:
+            self.vnc.update_framebuffer()
+            incremental = args.get("incremental") if args else None
+            self.vnc.send_update_request(incremental)  # type: ignore[arg-type]
+        except VNCClosedError as err:
+            self._release_closed_connection(err)
 
     def current_screen(self) -> object:
         """Return the latest framebuffer, requesting one on first use."""
@@ -209,5 +223,11 @@ class VncBase(Console):
         if not self.vnc._framebuffer:  # ruff: ignore[private-member-access]
             self.request_screen_update()
             time.sleep(0.05)
-        self.vnc.update_framebuffer()
+        if self.vnc is None:
+            return None
+        try:
+            self.vnc.update_framebuffer()
+        except VNCClosedError as err:
+            self._release_closed_connection(err)
+            return None
         return self.vnc._framebuffer  # ruff: ignore[private-member-access]

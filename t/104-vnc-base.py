@@ -1,7 +1,7 @@
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# ruff: file-ignore[private-member-access, unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-init, unused-lambda-argument]
+# ruff: file-ignore[private-member-access, unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-init, unused-lambda-argument, no-self-use]
 from __future__ import annotations
 
 import pytest
@@ -10,6 +10,7 @@ import os_autoinst.backend as backend_package
 from os_autoinst.console.registry import ConsoleRegistry
 from os_autoinst.console.vnc import VNC
 from os_autoinst.console.vnc_base import VncBase
+from os_autoinst.console.vnc_errors import VNCClosedError
 
 
 class FakeSocket:
@@ -130,6 +131,30 @@ def test_request_screen_update_and_current_screen(monkeypatch: pytest.MonkeyPatc
     fake.calls.clear()
     assert console.current_screen() is marker
     assert fake.calls == [("update_framebuffer",)]
+
+
+def test_closed_vnc_connection_releases_console_for_reactivation():
+    class ClosingVNC(FakeVNC):
+        def update_framebuffer(self):
+            raise VNCClosedError("socket closed: 0")
+
+    console = VncBase("sut", {})
+    console.activated = True
+    fake = ClosingVNC()
+    console.vnc = fake
+    console.request_screen_update()
+    assert console.vnc is None
+    assert console.activated is False
+    assert fake.socket.closed
+    assert console.current_screen() is None
+
+    console.activated = True
+    fake = ClosingVNC()
+    fake._framebuffer = object()
+    console.vnc = fake
+    assert console.current_screen() is None
+    assert console.vnc is None
+    assert console.activated is False
 
 
 def test_send_key_event_requires_a_connection():

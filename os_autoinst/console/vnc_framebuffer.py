@@ -38,7 +38,7 @@ from os_autoinst.console.vnc_constants import (
     TIGHT_TRUE_COLOUR_BPP,
     TIGHT_TRUE_COLOUR_DEPTH,
 )
-from os_autoinst.console.vnc_errors import VNCProtocolError
+from os_autoinst.console.vnc_errors import VNCClosedError, VNCProtocolError
 from os_autoinst.console.vnc_native import _native
 
 
@@ -125,7 +125,7 @@ class VNCFramebufferMixin:
     def _receive_message(self) -> int | None:
         """Receive and dispatch one non-blocking server message."""
         if self.socket is None:
-            raise RuntimeError(_SOCKET_ERROR)
+            raise VNCClosedError(_SOCKET_ERROR)
         timeout = self.socket.gettimeout()  # type: ignore[union-attr]
         self.socket.setblocking(False)  # type: ignore[union-attr]  # ruff: ignore[boolean-positional-value-in-call]
         try:
@@ -136,7 +136,7 @@ class VNCFramebufferMixin:
             self.socket.settimeout(timeout)  # type: ignore[union-attr]
         if not data:
             msg = "socket closed: 0"
-            raise RuntimeError(msg)
+            raise VNCClosedError(msg)
         self._vnc_stalled = 0
         message_type = data[0]
         handler = self._message_handlers().get(message_type)
