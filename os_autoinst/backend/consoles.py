@@ -188,6 +188,8 @@ class ConsoleBackend:
             res = attribute(*positional, **named)
         except Exception as exc:  # ruff: ignore[blind-except]
             return {"exception": f"{wrapped_call}\n{exc}"}
+        if isinstance(res, tuple):
+            res = list(res) if wrapped_call.get("wantarray") else (res[-1] if res else None)
         return {"result": res}
 
     def backend_proxy_console_call(self, wrapped_call: dict[str, object]) -> dict[str, object]:

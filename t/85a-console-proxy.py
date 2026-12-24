@@ -37,6 +37,9 @@ class DummyConsole(Console):
     def ret_kwargs(self, command, domain="default", **kwargs):
         return [command, domain, kwargs]
 
+    def ret_perl_list(self, command, wantarray=0):
+        return (0, command, "err") if wantarray else 0
+
     def ret_die(self):
         raise RuntimeError("Console explosion")
 
@@ -152,6 +155,30 @@ def test_console_proxy_passes_named_arguments_to_var_keyword_methods():
         "sshVMwareServer",
         {"wantarray": 1},
     ]
+
+
+def test_console_proxy_collapses_tuple_results_like_perl_context():
+    backend = FakeBackend(
+        ConsoleRegistry(
+            {"dummy": {"class": "DummyConsole", "args": {}}},
+            classes={"DummyConsole": DummyConsole},
+            env={"OS_AUTOINST_IMPL_CONSOLE_DUMMY": "python"},
+        )
+    )
+    scalar = backend.proxy_console_call({
+        "console": "dummy",
+        "function": "ret_perl_list",
+        "args": ["cmd", "wantarray", 1],
+        "wantarray": False,
+    })
+    assert scalar == {"result": "err"}
+    listing = backend.proxy_console_call({
+        "console": "dummy",
+        "function": "ret_perl_list",
+        "args": ["cmd", "wantarray", 1],
+        "wantarray": True,
+    })
+    assert listing == {"result": [0, "cmd", "err"]}
 
 
 def test_console_proxy_returns_non_callable_attribute_without_calling_it():
