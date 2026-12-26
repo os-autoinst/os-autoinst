@@ -200,20 +200,28 @@ class CaptureBackend:
             return screenshot_interval
         return time_to_screenshot
 
+    def _write_video_encoder(self, label: str, buffers: list[bytes], handle: int) -> None:
+        """Drain one encoder buffer while the pipe accepts data, limiting stalls."""
+        while buffers:
+            self._write_buffered_data_to_file_handle(label, buffers, handle)
+            if not buffers:
+                return
+            _, writable, _ = select_module.select([], [handle], [], 0.005)
+            if not writable:
+                return
+
     def _handle_write_set(self, write_set: list[object]) -> None:
         video_encoder = external_encoder = other = False
         for handle in write_set:
             if self.encoder_pipe is not None and _fileno(handle) == self.encoder_pipe:
-                self._write_buffered_data_to_file_handle("Encoder", self.video_frame_data, self.encoder_pipe)
+                self._write_video_encoder("Encoder", self.video_frame_data, self.encoder_pipe)
                 video_encoder = True
             elif (
                 self.external_video_encoder_cmd_pipe is not None
                 and _fileno(handle) == self.external_video_encoder_cmd_pipe
             ):
-                self._write_buffered_data_to_file_handle(
-                    "External encoder",
-                    self.external_video_encoder_image_data,
-                    self.external_video_encoder_cmd_pipe,
+                self._write_video_encoder(
+                    "External encoder", self.external_video_encoder_image_data, self.external_video_encoder_cmd_pipe
                 )
                 external_encoder = True
             elif not other:

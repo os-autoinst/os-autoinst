@@ -7,6 +7,7 @@ import pytest
 import svirt_ssh_fakes
 from svirt_ssh_fakes import FakeParamikoChannel, FakeSftp, FakeSSHClient
 
+from os_autoinst import vars as runtime_vars
 from os_autoinst.backend import svirt_ssh
 from os_autoinst.backend.svirt import SshChannel, SshConnectionError, SshSession
 
@@ -62,6 +63,17 @@ def test_ssh_session_agent_auth_and_retries(capsys):
     FakeSSHClient.failures = [paramiko.SSHException("down")] * svirt_ssh.SSH_CONNECT_RETRY
     with pytest.raises(SshConnectionError, match=r"Error connecting to <root@dead-host:22>"):
         SshSession("dead-host")
+
+
+def test_ssh_session_retry_honors_runtime_variables(monkeypatch):
+    monkeypatch.setitem(runtime_vars._VARS, "SSH_CONNECT_RETRY", "2")
+    monkeypatch.setitem(runtime_vars._VARS, "SSH_CONNECT_RETRY_INTERVAL", ".001")
+    sleeps = []
+    monkeypatch.setattr(svirt_ssh.time, "sleep", sleeps.append)
+    FakeSSHClient.failures = [paramiko.SSHException("down")] * 2
+    with pytest.raises(SshConnectionError):
+        SshSession("dead-host")
+    assert sleeps == [0.001, 0.001]
 
 
 def test_ssh_session_channel_without_transport_and_die_with_error():

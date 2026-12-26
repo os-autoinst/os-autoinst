@@ -221,6 +221,7 @@ def test_truncate_and_close_pipes(monkeypatch, tmp_path):
     backend.truncate_serial_file()
     assert not (tmp_path / "serial0").read_text()
     monkeypatch.setattr(backend, "close_pipes", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(backend, "start_encoder", lambda: None)
     backend.start_vm()
     assert backend.started is True
 

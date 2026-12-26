@@ -76,6 +76,19 @@ def test_select_console_sends_the_distribution_console_config(monkeypatch):
     ]
 
 
+def test_select_console_keeps_current_console_on_backend_error(monkeypatch):
+    distri = distribution.Distribution()
+    distri.add_console("sut", "tty-console", {})
+    monkeypatch.setattr(autotest, "get_distri", lambda: distri)
+    monkeypatch.setattr(testapi_console, "_current_console", "sut")
+    monkeypatch.setattr(autotest, "selected_console", "sut")
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda cmd, args: {"error": "broken"})
+    with pytest.raises(RuntimeError, match="broken"):
+        testapi_console.select_console("brokeniucv")
+    assert testapi_console.current_console() == "sut"
+    assert autotest.selected_console == "sut"
+
+
 def _plain_object():
     return object()
 

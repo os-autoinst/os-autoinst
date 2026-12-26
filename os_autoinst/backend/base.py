@@ -17,6 +17,7 @@ from os_autoinst import core, ipc, log, needle, state
 from os_autoinst.backend.abstract import AbstractBackend
 from os_autoinst.backend.capture import CaptureBackend, NamedSelect, _fileno, _variable_number
 from os_autoinst.backend.consoles import ConsoleBackend
+from os_autoinst.backend.encoder import EncoderMixin
 from os_autoinst.backend.errors import (
     ERR_CLOSE,
     ERR_NO_COMMAND,
@@ -56,7 +57,9 @@ SEARCH_REFERENCE_WIDTH = 1024
 DEFAULT_MATCH_LEVEL = 96
 
 
-class Backend(SshConnectionMixin, AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend, ConsoleBackend):
+class Backend(
+    EncoderMixin, SshConnectionMixin, AbstractBackend, CaptureBackend, ScreenshotBackend, SerialBackend, ConsoleBackend
+):
     """The backend process: command dispatch, capture loop and console access."""
 
     def __new__(
@@ -346,7 +349,6 @@ class Backend(SshConnectionMixin, AbstractBackend, CaptureBackend, ScreenshotBac
         self.rsppipe = os.dup(_fileno(rsppipe))
         log.diag(f"{os.getpid()}: cmdpipe {self.cmdpipe}, rsppipe {self.rsppipe}")
         self.select_read.add(self.cmdpipe, "baseclass::cmdpipe")
-        self.select_write.add(self.cmdpipe, "baseclass::cmdpipe")
         self.last_update_request = float("-inf")
         self.last_screenshot = None
         self.screenshot_interval = _variable_number(self.variables, "SCREENSHOTINTERVAL", 0.5) or 0.5
@@ -372,41 +374,6 @@ class Backend(SshConnectionMixin, AbstractBackend, CaptureBackend, ScreenshotBac
         self._stop_video_encoder()
         self.close_ssh_connections()
         self.close_pipes(_closeall=True)
-
-    def start_encoder(self) -> None:
-        """Start the video encoders. Encoding itself is a QEMU-stage concern."""
-
-    def _stop_video_encoder(self) -> None:
-        """Give remaining frames to the encoders, then terminate them."""
-        encoders = self.video_encoders
-        if not encoders:
-            return
-        self.video_encoders = {}
-        for info in encoders.values():
-            if info.get("frames"):
-                self._write_buffered_data_to_file_handle(info["name"], info["frames"], info["pipe"])
-            with contextlib.suppress(OSError):
-                os.close(info["pipe"])
-        remaining = dict(encoders)
-        deadline = time.time() + 30
-        while remaining and time.time() < deadline:
-            for pid in list(remaining):
-                if self._reap_encoder(pid):
-                    log.diag(f"The {remaining[pid]['name']} (pid {pid}) terminated")
-                    del remaining[pid]
-            if remaining:
-                time.sleep(0.05)
-        for pid, info in remaining.items():
-            log.diag(f"Unable to terminate {info['name']}, sending SIGKILL")
-            os.kill(pid, signal.SIGKILL)
-
-    @staticmethod
-    def _reap_encoder(pid: int) -> bool:
-        try:
-            waited, _status = os.waitpid(pid, os.WNOHANG)
-        except ChildProcessError:
-            waited = pid
-        return waited == pid
 
     def close_pipes(self, *, _closeall: bool = False) -> None:
         """Close the command pipe and send QUIT before exiting."""

@@ -18,6 +18,18 @@ consume. The table is checked by `t/04-check_vars_docu.t`.
 | XRES | string | 1024 | Consumed by the Python backend. |
 | YRES | string | 768 | Consumed by the Python backend. |
 
+## ENCODER backend
+
+| Variable | Values allowed | Default value | Explanation |
+| --- | --- | --- | --- |
+| EXTERNAL_VIDEO_ENCODER_ADDITIONALLY | boolean | 0 | Keep the built-in video encoder active alongside an external encoder. |
+| EXTERNAL_VIDEO_ENCODER_CMD | string | undef | External video encoder command line, optionally containing `%OUTPUT_FILE_NAME%`. |
+| EXTERNAL_VIDEO_ENCODER_OUTPUT_FILE_EXTENSION | string | webm | Output file extension for the external video encoder. |
+| NOVIDEO | boolean | 0 | Disable the external video encoder. |
+| VIDEO_ENCODER_BLOCKING_PIPE | boolean | 1 | Write video frames to encoder pipes with blocking writes. |
+| XRES | string | 1024 | Video frame width used for encoder pipe sizing and screenshot scaling. |
+| YRES | string | 768 | Video frame height used for encoder pipe sizing and screenshot scaling. |
+
 ## GENERALHW backend
 
 | Variable | Values allowed | Default value | Explanation |

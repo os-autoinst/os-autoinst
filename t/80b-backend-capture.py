@@ -1,7 +1,7 @@
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# ruff: file-ignore[unused-method-argument, undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, no-self-use, private-member-access]
+# ruff: file-ignore[undocumented-public-class, undocumented-public-method, undocumented-public-function, undocumented-public-init, private-member-access]
 import os
 import signal
 import socket
@@ -12,6 +12,7 @@ from backend_helpers import make_backend
 
 from os_autoinst.backend import base as backend_base
 from os_autoinst.backend import capture as capture_module
+from os_autoinst.backend import encoder as backend_encoder
 from os_autoinst.backend.base import Backend
 from os_autoinst.backend.errors import (
     BackendError,
@@ -92,6 +93,23 @@ def test_run_reads_string_screenshot_interval(monkeypatch):
             sock.close()
     assert backend.screenshot_interval == pytest.approx(2.0)
     assert backend.update_request_interval == pytest.approx(1.0)
+
+
+def test_run_does_not_register_command_socket_for_write(monkeypatch):
+    backend = make_backend(monkeypatch, variables={"SCREENSHOTINTERVAL": "2"})
+    cmd_parent, cmd_child = socket.socketpair()
+    rsp_parent, rsp_child = socket.socketpair()
+    previous_handler = signal.getsignal(signal.SIGTERM)
+    write_sets = []
+    monkeypatch.setattr(backend, "run_capture_loop", lambda: write_sets.append(backend.select_write.select()))
+    try:
+        backend.run(cmd_child, rsp_child)
+    finally:
+        signal.signal(signal.SIGTERM, previous_handler)
+        monkeypatch.setattr(backend_base, "_CURRENT", None)
+        for sock in (cmd_parent, cmd_child, rsp_parent, rsp_child):
+            sock.close()
+    assert write_sets == [[]]
 
 
 def test_invalid_numeric_job_variable_fails_clearly(monkeypatch):
@@ -209,7 +227,7 @@ def test_stop_video_encoder(monkeypatch):
         def sleep(_seconds):
             return None
 
-    monkeypatch.setattr(backend_base, "time", FakeTime)
+    monkeypatch.setattr(backend_encoder, "time", FakeTime)
     backend._stop_video_encoder()
     os.waitpid(pid, 0)
     os.close(read_fd)
@@ -221,8 +239,12 @@ def test_write_set_encoders(monkeypatch):
     external_read, external_write = os.pipe()
     backend.encoder_pipe = encoder_write
     backend.external_video_encoder_cmd_pipe = external_write
+    backend.video_frame_data = [b"frame"]
+    backend.external_video_encoder_image_data = [b"external"]
     written = []
-    monkeypatch.setattr(backend, "_write_buffered_data_to_file_handle", lambda *args: written.append(args))
+    monkeypatch.setattr(
+        backend, "_write_buffered_data_to_file_handle", lambda *args: written.append(args) or args[1].clear()
+    )
     monkeypatch.setattr(backend, "check_socket", lambda *_args, **_kwargs: True)
     backend._handle_write_set([encoder_write, external_write, 999])
     assert [item[0] for item in written] == ["Encoder", "External encoder"]
@@ -235,6 +257,35 @@ def test_write_set_encoders(monkeypatch):
     os.close(encoder_write)
     os.close(external_read)
     os.close(external_write)
+
+
+def test_write_video_encoder_continues_while_pipe_writes(monkeypatch):
+    backend = make_backend(monkeypatch)
+    calls = []
+
+    def write(label, buffers, handle):
+        calls.append((label, len(buffers), handle))
+        if len(calls) == 1:
+            buffers.pop(0)
+        else:
+            buffers.clear()
+
+    monkeypatch.setattr(backend, "_write_buffered_data_to_file_handle", write)
+    monkeypatch.setattr(capture_module.select_module, "select", lambda *_args: ([], [7], []))
+    backend._write_video_encoder("Encoder", [b"a", b"b"], 7)
+    assert calls == [("Encoder", 2, 7), ("Encoder", 1, 7)]
+
+    calls.clear()
+    monkeypatch.setattr(backend, "_write_buffered_data_to_file_handle", lambda *args: calls.append(args))
+    monkeypatch.setattr(capture_module.select_module, "select", lambda *_args: ([], [], []))
+    backend._write_video_encoder("Encoder", [b"a"], 7)
+    assert calls == [("Encoder", [b"a"], 7)]
+
+    calls.clear()
+    monkeypatch.setattr(backend, "_write_buffered_data_to_file_handle", lambda *args: calls.append(args))
+    monkeypatch.setattr(capture_module.select_module, "select", lambda *_args: ([], [7], []))
+    backend._write_video_encoder("Encoder", [], 7)
+    assert calls == []
 
 
 def test_do_capture_interleaved(monkeypatch):

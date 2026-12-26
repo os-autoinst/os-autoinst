@@ -13,6 +13,7 @@ from typing import override
 import paramiko
 
 from os_autoinst import log
+from os_autoinst import vars as runtime_vars
 from os_autoinst.backend.errors import BackendError
 
 DEFAULT_SSH_PORT = 22
@@ -211,16 +212,18 @@ class SshSession:
             "password": password,
             "use_ssh_agent": use_ssh_agent,
         }
-        for remaining in range(SSH_CONNECT_RETRY, 0, -1):
+        retry = int(runtime_vars.get_var("SSH_CONNECT_RETRY", SSH_CONNECT_RETRY))
+        interval = float(runtime_vars.get_var("SSH_CONNECT_RETRY_INTERVAL", SSH_CONNECT_RETRY_INTERVAL))
+        for remaining in range(retry, 0, -1):
             error = SshSession._connect_once(client, hostname, port, credentials)
             if error is None:
                 log.diag(f"SSH connection to {pretty} established")
                 return client
             log.diag(
                 f"Could not connect to {pretty}: {error}. "
-                f"Retrying up to {remaining - 1} more times after sleeping {SSH_CONNECT_RETRY_INTERVAL}s"
+                f"Retrying up to {remaining - 1} more times after sleeping {interval:g}s"
             )
-            time.sleep(SSH_CONNECT_RETRY_INTERVAL)
+            time.sleep(interval)
         msg = f"Error connecting to <{pretty}>"
         raise SshConnectionError(msg)
 
