@@ -82,6 +82,7 @@ class VNCSocketMixin:
         self.jpeg: int = 0
         self._inflater: zlib._Decompress | None = None
         self._inflater_total: int = 0
+        self._recv_buffer = bytearray()
         for key, value in connection.items():
             setattr(self, key, value)
 
@@ -91,8 +92,14 @@ class VNCSocketMixin:
         return True
 
     def _read(self, size: int) -> bytes:
-        """Receive up to size bytes from the server socket."""
-        return self.socket.recv(size)  # type: ignore[union-attr]
+        """Receive up to size bytes, buffering lookahead from the server socket."""
+        if not self._recv_buffer:
+            self._recv_buffer.extend(self.socket.recv(max(size, 65536)))  # type: ignore[union-attr]
+        if not self._recv_buffer:
+            return b""
+        data = bytes(self._recv_buffer[:size])
+        del self._recv_buffer[:size]
+        return data
 
     def _read_exact(self, size: int) -> bytes:
         """Receive exactly size bytes or raise a protocol error."""
@@ -124,8 +131,7 @@ class VNCSocketMixin:
         self._last_update_requested = 0.0
         self._vnc_stalled = 0
         self.check_vnc_stalls = int(not self.ikvm)
-        self._inflater = None
-        self._inflater_total = 0
+        self._inflater, self._inflater_total, self._recv_buffer = None, 0, bytearray()
         hostname = self.hostname or "localhost"
         port = int(self.port or DEFAULT_PORT)
         description = self.description or "VNC server"

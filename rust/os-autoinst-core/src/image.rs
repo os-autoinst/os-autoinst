@@ -363,14 +363,19 @@ impl Image {
         if self.width != other.width || self.height != other.height {
             return VERY_DIFF;
         }
-        let mut squared_error = 0.0f64;
-        for (a, b) in self.bgr.iter().zip(other.bgr.iter()) {
-            let difference = f64::from(a.abs_diff(*b));
-            squared_error += difference * difference;
-        }
-        if squared_error == 0.0 {
+        let squared_error: u64 = self
+            .bgr
+            .iter()
+            .zip(other.bgr.iter())
+            .map(|(a, b)| {
+                let difference = u64::from(a.abs_diff(*b));
+                difference * difference
+            })
+            .sum();
+        if squared_error == 0 {
             return VERY_SIM;
         }
+        let squared_error = squared_error as f64;
         let noise = squared_error.sqrt();
         let signal = 255.0 * 255.0 * 3.0 * self.pixels() as f64;
         10.0 * (signal / (noise * noise)).log10()

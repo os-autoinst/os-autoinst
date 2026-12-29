@@ -126,19 +126,22 @@ class VNCFramebufferMixin:
         """Receive and dispatch one non-blocking server message."""
         if self.socket is None:
             raise VNCClosedError(_SOCKET_ERROR)
-        timeout = self.socket.gettimeout()  # type: ignore[union-attr]
-        self.socket.setblocking(False)  # type: ignore[union-attr]  # ruff: ignore[boolean-positional-value-in-call]
-        try:
-            data = self.socket.recv(1)  # type: ignore[union-attr]
-        except BlockingIOError:
-            return None
-        finally:
-            self.socket.settimeout(timeout)  # type: ignore[union-attr]
-        if not data:
-            msg = "socket closed: 0"
-            raise VNCClosedError(msg)
+        if not self._recv_buffer:
+            timeout = self.socket.gettimeout()  # type: ignore[union-attr]
+            self.socket.setblocking(False)  # type: ignore[union-attr]  # ruff: ignore[boolean-positional-value-in-call]
+            try:
+                chunk = self.socket.recv(65536)  # type: ignore[union-attr]
+            except BlockingIOError:
+                return None
+            finally:
+                self.socket.settimeout(timeout)  # type: ignore[union-attr]
+            if not chunk:
+                msg = "socket closed: 0"
+                raise VNCClosedError(msg)
+            self._recv_buffer.extend(chunk)
+        message_type = self._recv_buffer[0]
+        del self._recv_buffer[:1]
         self._vnc_stalled = 0
-        message_type = data[0]
         handler = self._message_handlers().get(message_type)
         if handler is None:
             msg = "unsupported message type received"

@@ -830,6 +830,19 @@ mod tests {
     }
 
     #[test]
+    fn failed_zrle_restores_the_updated_rectangle() {
+        let info = VncInfo::new(false, true, 2, 0xf800, 11, 0x07e0, 5, 0x001f, 0);
+        let mut image = solid(65, 1, [7, 7, 7]);
+        let before = image.bgr.clone();
+        let stream = [1u8, 0x1f, 0x00];
+        assert_eq!(
+            vnc::map_raw_data_zrle(&mut image, 0, 0, 65, 1, &info, &stream),
+            Err(vnc::ZrleError::Truncated)
+        );
+        assert_eq!(image.bgr, before);
+    }
+
+    #[test]
     fn zrle_grows_a_small_image() {
         let info = VncInfo::new(false, true, 4, 0xff0000, 16, 0x00ff00, 8, 0x0000ff, 0);
         let mut image = Image::new(1, 1);

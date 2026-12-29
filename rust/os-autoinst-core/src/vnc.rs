@@ -319,11 +319,35 @@ pub fn map_raw_data_zrle(
     let bottom = geometry_to_usize(y.checked_add(h).ok_or(ZrleError::Geometry)?)?;
     let (canvas_width, canvas_height) =
         zrle_canvas_size(image, right, bottom).ok_or(ZrleError::Geometry)?;
-    let mut canvas = if canvas_width > image.width || canvas_height > image.height {
-        Image::new(canvas_width, canvas_height)
-    } else {
-        Image::from_raw(image.width, image.height, image.bgr.clone())
-    };
+    if canvas_width > image.width || canvas_height > image.height {
+        let mut canvas = Image::new(canvas_width, canvas_height);
+        let used = decode_zrle(&mut canvas, x, y, w, h, info, data)?;
+        *image = canvas;
+        return Ok(used);
+    }
+    let backup = image.copy_rect(x as usize, y as usize, w as usize, h as usize);
+    match decode_zrle(image, x, y, w, h, info, data) {
+        Ok(used) => {
+            image.preped = None;
+            image.prep_roi = None;
+            Ok(used)
+        }
+        Err(err) => {
+            image.blend(&backup, x as usize, y as usize);
+            Err(err)
+        }
+    }
+}
+
+fn decode_zrle(
+    canvas: &mut Image,
+    x: i64,
+    y: i64,
+    w: i64,
+    h: i64,
+    info: &VncInfo,
+    data: &[u8],
+) -> Result<i64, ZrleError> {
     let mut cursor = Cursor { data, offset: 0 };
     let mut cursor_y = y;
     let mut remaining_h = h;
@@ -364,17 +388,7 @@ pub fn map_raw_data_zrle(
                             break;
                         }
                     }
-                    advance_run(
-                        &mut length,
-                        &mut i,
-                        &mut j,
-                        tw,
-                        th,
-                        &mut canvas,
-                        tx,
-                        ty,
-                        colour,
-                    );
+                    advance_run(&mut length, &mut i, &mut j, tw, th, canvas, tx, ty, colour);
                 }
             } else {
                 let palette_size;
@@ -412,17 +426,7 @@ pub fn map_raw_data_zrle(
                                 }
                             }
                         }
-                        advance_run(
-                            &mut length,
-                            &mut i,
-                            &mut j,
-                            tw,
-                            th,
-                            &mut canvas,
-                            tx,
-                            ty,
-                            colour,
-                        );
+                        advance_run(&mut length, &mut i, &mut j, tw, th, canvas, tx, ty, colour);
                     }
                 } else {
                     let mask = (1u8 << palette_bpp) - 1;
@@ -451,7 +455,6 @@ pub fn map_raw_data_zrle(
         remaining_h -= 64;
         cursor_y += 64;
     }
-    *image = canvas;
     Ok(cursor.offset as i64)
 }
 
