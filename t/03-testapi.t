@@ -122,6 +122,14 @@ sub fake_read_json ($fd) {
     return {};
 }
 
+# Simulate serial output for a mocked wait_serial call: derive the marker
+# (including the monotonic counter) from the awaited pattern.
+sub fake_wait_serial_result ($pattern, $exit, $body, $prefix = '', $suffix = '') {
+    my $string = ref $pattern eq 'Regexp' ? "$pattern" : $pattern;
+    my $marker = ($string =~ /(XXX\.\d+)/)[0] // 'XXX.0';
+    return "$prefix$marker\n$body\nSCRIPT_FINISHED$marker-$exit-$suffix";
+}
+
 $mod->redefine(send_json => \&fake_send_json);
 $mod->redefine(read_json => \&fake_read_json);
 
@@ -419,9 +427,11 @@ subtest 'script_run' => sub {
     $cmds = [];
     $mock_testapi->redefine(hashed_string => 'XXX');
     is assert_script_run('true', max_interval => 1), undef, 'nothing happens on success (slow typing)';
+    my ($marker) = $cmds->[0]{text} =~ /echo (XXX\.\d+)-\$\?-$/;
+    ok $marker, 'marker includes monotonic counter';
     is_deeply $cmds, [
         {
-            text => '_OANM=1; true; echo XXX-$?-',
+            text => '_OANM=1; true; echo ' . $marker . '-$?-',
             cmd => 'backend_type_string',
             max_interval => 1
         },
@@ -439,7 +449,11 @@ sub assert_script_sudo_test ($waittime, $is_serial_terminal) {
     $mock_testapi->noop(qw(send_key enter_cmd));
     my $script_sudo = '';
     $mock_testapi->redefine(hashed_string => 'XXX');
-    $mock_testapi->redefine(wait_serial => 'XXX-0-');
+    $mock_testapi->redefine(wait_serial => sub ($regexp, @) {
+            my $string = ref $regexp eq 'Regexp' ? "$regexp" : $regexp;
+            my ($marker) = $string =~ /(XXX\.\d+)/;
+            return defined $marker ? "$marker-0-" : 'XXX-0-';
+    });
     $mock_testapi->redefine(is_serial_terminal => $is_serial_terminal);
     $mock_testapi->redefine(script_sudo => sub { $script_sudo = "$_[0]"; return 'XXX-0-' });
     is assert_script_sudo('echo foo', $waittime), undef, 'successful assertion of script_sudo (1)';
@@ -672,9 +686,11 @@ subtest 'upload_logs' => sub {
     delete $bmwqemu::vars{OFFLINE_SUT};
     $cmds = [];
     upload_logs '/var/log/messages';
+    my ($marker) = $cmds->[0]{text} =~ /echo (XXX\.\d+)-\$\?-$/;
+    ok $marker, 'upload_logs marker includes monotonic counter';
     is_deeply $cmds, [
         {
-            text => '_OANM=1; curl --form upload=@/var/log/messages --form upname=basetest-messages http://localhost:4243/LookAtMeImAToken/uploadlog/messages; echo XXX-$?-',
+            text => '_OANM=1; curl --form upload=@/var/log/messages --form upname=basetest-messages http://localhost:4243/LookAtMeImAToken/uploadlog/messages; echo ' . $marker . '-$?-',
             cmd => 'backend_type_string',
             max_interval => 250
         },
@@ -686,9 +702,11 @@ subtest 'upload_logs' => sub {
     ];
     $cmds = [];
     upload_logs '/var/log/messages', failok => 1;
+    ($marker) = $cmds->[0]{text} =~ /echo (XXX\.\d+)-\$\?-$/;
+    ok $marker, 'upload_logs failok marker includes monotonic counter';
     is_deeply $cmds, [
         {
-            text => '_OANM=1; curl --form upload=@/var/log/messages --form upname=basetest-messages --max-time 90 http://localhost:4243/LookAtMeImAToken/uploadlog/messages; echo XXX-$?-',
+            text => '_OANM=1; curl --form upload=@/var/log/messages --form upname=basetest-messages --max-time 90 http://localhost:4243/LookAtMeImAToken/uploadlog/messages; echo ' . $marker . '-$?-',
             cmd => 'backend_type_string',
             max_interval => 250
         },
@@ -708,10 +726,12 @@ subtest 'script_sudo' => sub {
     $mock_testapi->redefine(is_serial_terminal => 1);
 
     script_sudo 'rm /boot/grub/menu.lst';
+    my ($marker) = $cmds->[0]{text} =~ /echo (XXX\.\d+)-\$\?-$/;
+    ok $marker, 'script_sudo marker includes monotonic counter';
     is_deeply $cmds, [
         {
             cmd => 'backend_type_string',
-            text => '_OANM=1; sudo rm /boot/grub/menu.lst; echo XXX-$?-',
+            text => '_OANM=1; sudo rm /boot/grub/menu.lst; echo ' . $marker . '-$?-',
             max_interval => 250
         },
         {
@@ -868,29 +888,35 @@ sub script_output_test ($is_serial_terminal) {
     $mock_testapi->redefine(hashed_string => 'XXX');
     $mock_testapi->redefine(is_serial_terminal => sub { return $is_serial_terminal });
 
-    $mock_testapi->redefine(wait_serial => "XXX\nfoo\nSCRIPT_FINISHEDXXX-0-");
+    $mock_testapi->redefine(wait_serial => sub { fake_wait_serial_result($_[0], 0, 'foo') });
     $bmwqemu::vars{OFFLINE_SUT} = 1;
     is script_output('echo foo'), 'foo', 'sucessfull retrieves output of script';
     $bmwqemu::vars{OFFLINE_SUT} = 0;
 
-    $mock_testapi->redefine(wait_serial => "XXX\nSCRIPT_FINISHEDXXX-0-");
+    $mock_testapi->redefine(wait_serial => sub { fake_wait_serial_result($_[0], 0, '') });
     is script_output('foo'), '', 'calling script_output does not fail if script returns with success';
 
-    $mock_testapi->redefine(wait_serial => "This is simulated output on the serial device\nXXX\nfoo\nSCRIPT_FINISHEDXXX-0-\nand more here");
+    $mock_testapi->redefine(wait_serial => sub {
+            fake_wait_serial_result($_[0], 0, 'foo', 'This is simulated output on the serial device\n', '\nand more here');
+    });
     is script_output('echo foo'), 'foo', 'script_output return only the actual output of the script';
 
-    $mock_testapi->redefine(wait_serial => "XXX\nfoo\nSCRIPT_FINISHEDXXX-1-");
+    $mock_testapi->redefine(wait_serial => sub { fake_wait_serial_result($_[0], 1, 'foo') });
     is script_output('echo foo', undef, proceed_on_failure => 1), 'foo', 'proceed_on_failure=1 retrieves retrieves output of script and do not die';
 
-    $mock_testapi->redefine(wait_serial => "login: XXX\nfoo\nSCRIPT_FINISHEDXXX-0-");
+    $mock_testapi->redefine(wait_serial => sub { fake_wait_serial_result($_[0], 0, 'foo', 'login: ') });
     is script_output('echo foo'), 'foo', 'script_output handles pre-marker pending text correctly';
 
-    $mock_testapi->redefine(wait_serial => sub { return 'none' unless $_[0] =~ /SCRIPT_FINISHEDXXX/; return; });
+    $mock_testapi->redefine(wait_serial => sub {
+            return 'none' unless $_[0] =~ /SCRIPT_FINISHEDXXX\.\d+/;
+            return;
+    });
     throws_ok { script_output('timeout'); } qr/timeout/, 'die expected with timeout';
 
     subtest 'script_output check error codes' => sub {
         for my $ret ((1, 10, 100, 255)) {
-            $mock_testapi->redefine(wait_serial => "XXX\nfoo\nSCRIPT_FINISHEDXXX-$ret-");
+            my $exit = $ret;
+            $mock_testapi->redefine(wait_serial => sub { fake_wait_serial_result($_[0], $exit, 'foo') });
             throws_ok { script_output('false'); } qr/script failed/, "script_output die expected on exitcode $ret";
         }
     };
@@ -898,7 +924,7 @@ sub script_output_test ($is_serial_terminal) {
     my @wait_serial_args;
     $mock_testapi->redefine(wait_serial => sub ($regex, %args) {
             push @wait_serial_args, \%args;
-            return "XXX\nfoo\nSCRIPT_FINISHEDXXX-0-";
+            return fake_wait_serial_result($regex, 0, 'foo');
     });
     for my $t (
         {args => [30], timeout => 30, quiet => undef, msg => 'positional wait'},
@@ -913,7 +939,9 @@ sub script_output_test ($is_serial_terminal) {
         my @inconsistent_internal_quiet = grep { !$_->{quiet} } @wait_serial_args[0 .. $#wait_serial_args - 1];
         is_deeply \@inconsistent_internal_quiet, [], "$t->{msg}: internal wait_serial calls are always quiet";
     }
-    $mock_testapi->redefine(wait_serial => "This is a simulated output on the serial dev\nXXX\nfoo\nSCRIPT_FINISHEDXXX-0-\nand more here");
+    $mock_testapi->redefine(wait_serial => sub {
+            fake_wait_serial_result($_[0], 0, 'foo', 'This is a simulated output on the serial dev\n', '\nand more here');
+    });
     is script_output('echo foo', type_command => 0), 'foo', 'script_output with type_command => 0 output in a file';
 }
 
@@ -1077,7 +1105,7 @@ subtest 'check quiet option on script runs' => sub {
     $mock_testapi->redefine(script_output => 'output');
     $mock_testapi->redefine(wait_serial => sub ($regex, %args) {
             is $args{quiet}, 1, 'Check default quiet argument';
-            return "XXX\nfoo\nSCRIPT_FINISHEDXXX-0-";
+            return fake_wait_serial_result($regex, 0, 'foo');
     });
     is script_output('echo foo', 30), 'foo', 'script_output with _QUIET_SCRIPT_CALLS=1 expects command output';
     is script_run('true'), '0', 'script_run with _QUIET_SCRIPT_CALLS=1';
@@ -1088,7 +1116,7 @@ subtest 'check quiet option on script runs' => sub {
             my $reg_str = ref $regex eq 'Regexp' ? "$regex" : $regex;
             my $is_final = $args{capture_name} && $args{capture_name} eq 'Exit code' && $reg_str =~ /\\d\+/;
             is $args{quiet}, ($is_final ? 0 : 1), 'Check default quiet argument';
-            return "XXX\nfoo\nSCRIPT_FINISHEDXXX-0-";
+            return fake_wait_serial_result($regex, 0, 'foo');
     });
     is script_output('echo foo', quiet => 0), 'foo', 'script_output with _QUIET_SCRIPT_CALLS=1 and quiet=>0';
     is script_run('true', quiet => 0), '0', 'script_run with _QUIET_SCRIPT_CALLS=1 and quiet=>0';

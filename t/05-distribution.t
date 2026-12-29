@@ -284,6 +284,8 @@ subtest 'level3_marker_correlation' => sub {
     $mock_testapi->redefine(wait_serial => sub ($regexp, @) {
             push @regexes_seen, $regexp;
             my $hash = testapi::hashed_string("SRecho\tfoo" . $bmwqemu::default_timeout);
+            my ($marker) = ("$regexp" =~ /(\Q$hash\E\.\d+)/);
+            return "$marker-0-" if defined $marker;
             return "$hash-0-";
     });
     $exit_code = $d->script_run("echo\tfoo");
@@ -503,6 +505,69 @@ subtest 'become_user' => sub {
     like $typed, qr/su - geeko/, 'become_user types su command to switch session user';
     like $typed, qr/_oap/, 'become_user automatically reinstalls the shell synchronization hook after invalidation';
     throws_ok { $d->become_user('geeko; rm -rf /') } qr/Invalid username/, 'invalid username is rejected';
+};
+
+subtest 'monotonic marker counter' => sub {
+    my $first = distribution::hashed_string_counter('TEST');
+    my $second = distribution::hashed_string_counter('TEST');
+    like $first, qr/^TEST\.\d+$/, 'marker carries text and counter suffix';
+    like $second, qr/^TEST\.\d+$/, 'second marker carries text and counter suffix';
+    my ($first_count) = $first =~ /\.(\d+)$/;
+    my ($second_count) = $second =~ /\.(\d+)$/;
+    is $second_count, $first_count + 1, 'counter increases by one per call';
+    isnt $first, $second, 'same input yields distinct markers';
+};
+
+subtest 'markers with counter match wait patterns' => sub {
+    my $d = distribution->new;
+    my $mock_testapi = Test::MockModule->new('testapi');
+    my $mock_bmwqemu = Test::MockModule->new('bmwqemu');
+    $mock_bmwqemu->noop('log_call');
+    my $typed = '';
+    $mock_testapi->redefine(query_isotovideo => sub { });
+    $mock_testapi->redefine(type_string => sub { $typed .= $_[0] });
+    $mock_testapi->redefine(send_key => sub { });
+    $mock_testapi->redefine(is_serial_terminal => sub { 0 });
+    $mock_testapi->redefine(current_console => sub { 'test-console' });
+    $mock_testapi->redefine(get_var => sub { $_[0] eq 'PRETTY_SERIAL_MARKER' ? 1 : undef });
+    $mock_testapi->redefine(backend_get_wait_still_screen_on_here_doc_input => sub { 0 });
+    $testapi::serialdev = 'ttyS0';
+    $mock_testapi->redefine(wait_serial => sub ($regexp, @) {
+            my $string = ref $regexp eq 'Regexp' ? "$regexp" : $regexp;
+            if ($string =~ /SCRIPT_FINISHED([A-Za-z0-9_~]+\.\d+)/) {
+                my $marker = $1;
+                return "$marker\nfoo\nSCRIPT_FINISHED$marker-0-";
+            }
+            my ($marker) = $string =~ /([A-Za-z0-9_~]+\.\d+)-/;
+            return undef unless defined $marker;
+            return $string =~ /\(\\d\+\)/ ? "$marker-0-" : "$marker-1234-";
+    });
+
+    $d->{_serial_marker_level}->{'test-console'} = 1;
+    is $d->script_run('echo same'), 0, 'first script_run matches its counter-suffixed wait pattern';
+    my ($first_marker) = $typed =~ /echo ([A-Za-z0-9_~]+\.\d+)-\$\?-/;
+    ok $first_marker, 'first script_run types a counter-suffixed marker';
+    $typed = '';
+    is $d->script_run('echo same'), 0, 'second script_run matches its counter-suffixed wait pattern';
+    my ($second_marker) = $typed =~ /echo ([A-Za-z0-9_~]+\.\d+)-\$\?-/;
+    ok $second_marker, 'second script_run types a counter-suffixed marker';
+    isnt $second_marker, $first_marker, 'identical commands called twice use distinct markers';
+
+    $typed = '';
+    is $d->background_script_run('sleep 10'), 1234, 'background_script_run matches its counter-suffixed wait pattern';
+    my ($background_marker) = $typed =~ /echo ([A-Za-z0-9_~]+\.\d+)-\$!-/;
+    ok $background_marker, 'background_script_run types a counter-suffixed marker';
+    isnt $background_marker, $second_marker, 'background_script_run uses a fresh marker';
+
+    $typed = '';
+    is $d->script_output('echo foo'), 'foo', 'script_output matches its counter-suffixed markers';
+    my ($first_script_path) = $typed =~ m{/tmp/script([A-Za-z0-9_~]+\.\d+)\.sh};
+    ok $first_script_path, 'script_output uses a counter-suffixed script path';
+    $typed = '';
+    is $d->script_output('echo foo'), 'foo', 'second script_output matches its counter-suffixed markers';
+    my ($second_script_path) = $typed =~ m{/tmp/script([A-Za-z0-9_~]+\.\d+)\.sh};
+    ok $second_script_path, 'second script_output uses a counter-suffixed script path';
+    isnt $second_script_path, $first_script_path, 'identical script_output calls use distinct /tmp script paths';
 };
 
 done_testing;

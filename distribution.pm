@@ -84,6 +84,15 @@ sub ensure_installed ($self, @pkglist) {
     testapi::wait_still_screen(7, 90);    # wait for install
 }
 
+# Append a monotonic counter so repeated identical commands (e.g. the same
+# command run as root and as an unprivileged user) never share the same
+# marker or temporary script path. See poo#186834.
+my $marker_counter = 0;
+
+sub hashed_string_counter ($text) {
+    return $text . '.' . $marker_counter++;
+}
+
 sub become_root ($self) {
     $self->script_sudo('bash', 0);
     $self->invalidate_serial_marker_hook();
@@ -202,7 +211,7 @@ sub script_run ($self, $cmd, @args) {
             return undef unless $res;
             return ($res =~ $regex)[0];
         }
-        $str = testapi::hashed_string('SR' . $cmd . $args{timeout});
+        $str = hashed_string_counter(testapi::hashed_string('SR' . $cmd . $args{timeout}));
         $wait_pattern = qr/$str-(\d+)-/;
         if ($level == 2) {
             # _OAM: openQA Marker, passes the expected marker string to the shell hook
@@ -257,7 +266,7 @@ sub background_script_run ($self, $cmd, %args) {
 
     $cmd = _no_marker_prefix("( $cmd )");
     testapi::type_string $cmd;
-    my $str = testapi::hashed_string('SR' . $cmd);
+    my $str = hashed_string_counter(testapi::hashed_string('SR' . $cmd));
     my $marker = "& echo $str-" . '$!-' . ($args{output} ? "Comment: $args{output}" : '');
     if (testapi::is_serial_terminal) {
         testapi::type_string $marker;
@@ -325,7 +334,7 @@ sub script_output ($self, $script, @args) {
             type_command => length $script < 80,
         }, ['timeout'], @args);
 
-    my $marker = testapi::hashed_string("SO$script");
+    my $marker = hashed_string_counter(testapi::hashed_string("SO$script"));
     my $script_path = "/tmp/script$marker.sh";
 
     # prevent use of network for offline installations
