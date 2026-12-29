@@ -87,6 +87,17 @@ def test_query_isotovideo_and_pause(monkeypatch: pytest.MonkeyPatch) -> None:
     pair[1].close()
 
 
+def test_perl_module_load_failure_raises_with_script_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Host:
+        @staticmethod
+        def load_module(_script):
+            return {"status": "error", "message": "compile failed"}
+
+    monkeypatch.setattr(autotest, "_perl_host", Host())
+    with pytest.raises(RuntimeError, match=r"error on tests/broken\.pm: compile failed"):
+        autotest._perl_module_test("tests/broken.pm", "category")
+
+
 def test_host_script_resolves_bare_module_names() -> None:
     assert autotest._host_script("/cases/module1.pm", "/cases") == "module1.pm"
     assert autotest._host_script("/cases/tests/module1.pm", "/cases") == "tests/module1.pm"

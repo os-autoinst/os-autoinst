@@ -13,6 +13,7 @@ from backend_helpers import FakeConsole, make_backend
 
 from os_autoinst import ipc
 from os_autoinst.backend import base as backend_base
+from os_autoinst.backend import consoles as backend_consoles
 from os_autoinst.backend.base import Backend, NamedSelect
 from os_autoinst.backend.errors import (
     ERR_UNKNOWN_COMMAND,
@@ -279,3 +280,52 @@ def test_close_pipes_paths(monkeypatch):
         backend.close_pipes()
     rsp_parent.close()
     rsp_child.close()
+
+
+def test_matched_area_copies_click_point(monkeypatch):
+    backend = make_backend(monkeypatch)
+    area = {"width": 10, "height": 20, "click_point": {"xpos": 3, "ypos": 4}}
+    matched = backend._matched_area(None, area)
+    assert matched["click_point"] == area["click_point"]
+    assert matched["result"] == "fail"
+
+
+def test_select_set_remove_handles_matching_descriptor_and_broken_handle():
+    class Handle:
+        def __init__(self, fd):
+            self._fd = fd
+
+        def fileno(self):
+            return self._fd
+
+    class BrokenHandle:
+        def fileno(self):
+            raise ValueError("closed handle")
+
+    read_set = NamedSelect()
+    reader = os.open("/dev/null", os.O_RDONLY)
+    try:
+        read_set.add(Handle(reader), "reader")
+        read_set.remove(Handle(reader))
+        assert read_set.select() == []
+        read_set.remove(BrokenHandle())
+        assert read_set.select() == []
+    finally:
+        os.close(reader)
+
+
+def test_keyword_parameters_handles_uninspectable_callable():
+    assert backend_consoles._keyword_parameters(type) == (frozenset(), False)
+
+
+def test_split_perl_arguments_leaves_unmatched_pairs_positional():
+    assert backend_consoles._split_perl_arguments(["result", "fail"], frozenset({"timeout"})) == (
+        ["result", "fail"],
+        {},
+    )
+
+
+def test_proxy_console_call_reports_unknown_console(monkeypatch):
+    backend = make_backend(monkeypatch)
+    result = backend.proxy_console_call({"console": "missing", "function": "missing", "args": []})
+    assert "exception" in result

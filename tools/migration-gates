@@ -147,42 +147,7 @@ perl_coverage() {
 
 rust_coverage() {
     local json=$log_dir/rust-coverage.json
-    if ! cargo llvm-cov --version > /dev/null 2>&1; then
-        printf 'FAIL %-18s %s\n' rust-coverage "cargo-llvm-cov missing: cargo install cargo-llvm-cov" >&2
-        return 1
-    fi
-    if ! command -v jq > /dev/null 2>&1; then
-        printf 'FAIL %-18s %s\n' rust-coverage "jq missing, needed to assert branch coverage" >&2
-        return 1
-    fi
-    # openSUSE ships llvm-cov/llvm-profdata versioned (llvm-cov-23) while cargo-llvm-cov
-    # looks for the unversioned names, so point it at what exists instead of requiring
-    # symlinks; an explicit LLVM_COV/LLVM_PROFDATA always wins.
-    if [[ -z ${LLVM_COV:-} ]] && ! command -v llvm-cov > /dev/null 2>&1 \
-        && command -v llvm-cov-23 > /dev/null 2>&1; then
-        export LLVM_COV=llvm-cov-23
-    fi
-    if [[ -z ${LLVM_PROFDATA:-} ]] && ! command -v llvm-profdata > /dev/null 2>&1 \
-        && command -v llvm-profdata-23 > /dev/null 2>&1; then
-        export LLVM_PROFDATA=llvm-profdata-23
-    fi
-    # Recorded decision D24: cargo-llvm-cov has no --fail-under-branches and measures no
-    # branches unless rustc is told to, so branch counting is switched on here and asserted
-    # below; zero counted branches fails the gate instead of passing as "nothing to measure".
-    # RUSTC_BOOTSTRAP applies to this coverage run only, never to a packaged build.
-    run cargo-coverage env RUSTC_BOOTSTRAP=1 \
-        RUSTFLAGS="${RUSTFLAGS:-} -Zcoverage-options=branch" \
-        cargo llvm-cov --manifest-path rust/Cargo.toml --json --output-path "$json" || return 1
-    if ! jq -e --argjson min "$coverage_min" '
-        .data[0].totals as $t
-        | ($t.branches.count > 0)
-          and ($t.lines.percent >= $min)
-          and ($t.functions.percent >= $min)
-          and ($t.branches.percent >= $min)' "$json" > /dev/null 2>&1; then
-        printf 'FAIL %-18s %s\n' rust-coverage \
-            "under ${coverage_min}%% or no branches measured: $(jq -c '.data[0].totals | {lines: .lines.percent, functions: .functions.percent, branches: .branches}' "$json" 2> /dev/null)" >&2
-        return 1
-    fi
+    run cargo-coverage tools/check-rust-coverage "$json" || return 1
 }
 
 full_stack() {

@@ -4,11 +4,14 @@
 import datetime as dt
 import os
 import re
+import sys
+import types
 from pathlib import Path
 
 import pytest
 
-from os_autoinst import autotest, basetest, log, testapi_records
+import os_autoinst
+from os_autoinst import autotest, basetest, log, log_call, testapi_records
 
 PERL = "/usr/bin/perl"
 
@@ -168,3 +171,25 @@ def test_result_log_names_the_basetest_module(tmp_path: Path, monkeypatch: pytes
     basetest.BaseTest("boot").verify_sound_image("missing.png", "boot")
 
     assert ">>> basetest::verify_sound_image: failed to find boot" in target.read_text(encoding="utf-8")
+
+
+def test_update_line_number_ignores_missing_autotest_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "os_autoinst.autotest", None)
+    monkeypatch.delattr(os_autoinst, "autotest", raising=False)
+    log_call.update_line_number()
+
+
+def test_update_line_number_skips_empty_step_frames(monkeypatch: pytest.MonkeyPatch) -> None:
+    emitted: list[object] = []
+    monkeypatch.setattr(log, "logger", types.SimpleNamespace(emit=lambda *_args: emitted.append(True)))
+    monkeypatch.setattr(
+        autotest,
+        "current_test",
+        types.SimpleNamespace(script="sample.pm", category="cat", name="sample", test_count=0),
+    )
+    token = log_call.set_step_frames([])
+    try:
+        log_call.update_line_number()
+    finally:
+        log_call.reset_step_frames(token)
+    assert emitted == []

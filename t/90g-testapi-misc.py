@@ -49,6 +49,9 @@ def test_records(monkeypatch: pytest.MonkeyPatch) -> None:
     testapi.record_info("Pairs", "pair body", [("result", "softfail"), ("resultname", "custom")])
     assert cur.record_resultfile.call_args.kwargs == {"result": "softfail", "resultname": "custom"}
 
+    testapi.record_info("Flat Pairs", "flat body", ["result", "fail", "resultname", "flat"])
+    assert cur.record_resultfile.call_args.kwargs == {"result": "fail", "resultname": "flat"}
+
     testapi.record_info("Hash", "hash body", {"result": "fail", "resultname": "hashname"})
     assert cur.record_resultfile.call_args.kwargs == {"result": "fail", "resultname": "hashname"}
 

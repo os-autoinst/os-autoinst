@@ -46,6 +46,11 @@ def test_version_string_explicit_root() -> None:
     assert cli._version_string(Path("/work/repo")) == "Current version is c0ffee [interface v60]"
 
 
+def test_version_string_prefers_packaged_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OS_AUTOINST_VERSION", "12.34.56")
+    assert cli._version_string() == "Current version is 12.34.56 [interface v60]"
+
+
 def test_parse_accepts_perl_option_forms() -> None:
     options, params, error = cli._parse_args([
         "--vers",

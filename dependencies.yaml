@@ -55,6 +55,7 @@ targets:
     - devel_non_s390
     - python_support
     - lua_support
+    - rust_coverage
   cpanfile-targets:
     # target: cpanfile target type (default main)
     devel: develop
@@ -83,6 +84,9 @@ cover_requires:
 
 ci_requires:
   perl(Devel::Cover::Report::Codecov):
+
+rust_coverage_requires:
+  llvm23:
 
 devel_non_s390_requires:
   ShellCheck:

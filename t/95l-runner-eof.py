@@ -81,6 +81,15 @@ def test_await_autotest_completion_drains_a_queued_message(monkeypatch: pytest.M
     instance._await_autotest_completion()
 
 
+def test_await_autotest_completion_returns_when_all_readers_reached_eof() -> None:
+    instance, handler = make_runner()
+    instance.eof_before_tests_done = True
+    instance.eof_fds.add(3)
+    handler.cmd_srv_fd = None
+    instance._await_autotest_completion()
+    assert instance.testfd is not None
+
+
 def test_backend_response_eof_is_ignored_while_the_backend_runs(monkeypatch: pytest.MonkeyPatch) -> None:
     instance, handler = make_runner()
     process = type("Process", (), {"poll": lambda self: None})()

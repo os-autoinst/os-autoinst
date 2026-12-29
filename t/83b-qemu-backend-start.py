@@ -15,6 +15,7 @@ from qemu_backend_helpers import DummyConsole, FakeQmp, option_values
 from os_autoinst.backend import qemu as qemu_module
 from os_autoinst.backend import qemu_cmdline, qemu_setup
 from os_autoinst.backend.base import Backend
+from os_autoinst.backend.errors import LegacyConsoleError
 from os_autoinst.backend.qemu import (
     QemuBackend,
 )
@@ -134,6 +135,31 @@ def test_start_qemu_minimal_execution(tmp_path, monkeypatch):
     assert (tmp_path / "raid").is_dir()
     assert backend.select_read.get_name(42) == "qemu::start_qemu::qemu_pipe"
     assert backend.select_write.get_name(42) == "qemu::start_qemu::qemu_pipe"
+
+
+def test_start_qemu_accepts_a_legacy_console_selection_error(tmp_path, monkeypatch):
+    backend = QemuBackend(
+        {
+            "ARCH": "x86_64",
+            "QEMU_NO_KVM": 1,
+            "QEMU_NO_TABLET": 1,
+            "QEMU_NO_FDC_SET": 1,
+            "QEMU_VIRTIO_RNG": 0,
+        },
+        registry=_vnc_registry(),
+    )
+    monkeypatch.setattr(backend, "_init_qemu_binaries", lambda: ("/usr/bin/qemu-system-x86_64", "/usr/bin/qemu-img"))
+    monkeypatch.setattr(backend.proc, "init_blockdev_images", lambda: None)
+    monkeypatch.setattr(backend.proc, "exec_qemu", lambda cmdline: 42)
+    monkeypatch.setattr(backend.proc, "connect_qmp", lambda: FakeQmp())
+    monkeypatch.setattr(qemu_module.osutils, "run", lambda *args: (0, ""))
+
+    def reject_console(*_args, **_kwargs):
+        raise LegacyConsoleError("legacy console unavailable")
+
+    monkeypatch.setattr(backend, "select_console", reject_console)
+    backend.start_qemu()
+    assert backend.qemupipe == 42
 
 
 def test_start_qemu_restart_command_keeps_the_qmp_socket(tmp_path, monkeypatch):

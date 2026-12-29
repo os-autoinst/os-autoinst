@@ -295,6 +295,7 @@ def test_script_output(monkeypatch: pytest.MonkeyPatch) -> None:
     assert d.validate_script_output("echo hello world", lambda s: "hello" in s) == "hello world"
     with pytest.raises(RuntimeError, match="Output validation failed"):
         d.validate_script_output("echo hello world", lambda s: "missing" in s)
+    assert d.validate_script_output("echo hello world", None) == "hello world"
 
     monkeypatch.setattr(testapi, "wait_serial", lambda *args, **kwargs: None)
     with pytest.raises(RuntimeError, match="script timeout"):

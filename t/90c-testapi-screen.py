@@ -143,6 +143,27 @@ def test_prepare_timeout_pause_writes_the_mismatch_image(tmp_path, monkeypatch: 
     assert cur.save_test_result.called
 
 
+def test_prepare_timeout_pause_skips_when_pause_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: 0)
+    cur = MagicMock()
+    testapi_screen._prepare_timeout_pause(cur, "on_prompt", 0, {})
+    assert not cur.record_screenfail.called
+
+
+def test_prepare_timeout_pause_tolerates_test_without_save_hook(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vars.set_var("RESULT_DIR", str(tmp_path))
+    monkeypatch.setattr(autotest, "query_isotovideo", lambda *args, **kwargs: 1)
+
+    class CurrentTest:
+        @staticmethod
+        def record_screenfail(**_kwargs):
+            return {"screenshot": "boot-17.png"}
+
+    rsp = {"failed_screens": [{"candidates": [], "image": base64.b64encode(b"ppm-screen").decode(), "frame": 3}]}
+    testapi_screen._prepare_timeout_pause(CurrentTest(), "on_prompt", 0, rsp)
+    assert (tmp_path / "boot-17.png").read_bytes() == b"ppm-screen"
+
+
 def test_clickpoint() -> None:
     needle_with_point: dict[str, object] = {
         "area": [

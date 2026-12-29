@@ -146,6 +146,19 @@ def test_close_pipes_branching():
     backend.close_pipes(_closeall=True)
 
 
+def test_close_pipes_keeps_process_owned_output_descriptor():
+    backend = QemuBackend()
+    read_fd, write_fd = os.pipe()
+    backend.qemupipe = read_fd
+    backend.select_read.add(read_fd, "qemu_pipe")
+    backend.proc.close_output = lambda: True
+    backend.close_pipes()
+    assert backend.qemupipe is None
+    os.fstat(read_fd)
+    os.close(read_fd)
+    os.close(write_fd)
+
+
 def test_assert_port_availability_method(monkeypatch):
     def connect_to_port(self, address):
         assert address == ("127.0.0.1", 1111)

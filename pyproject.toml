@@ -102,7 +102,7 @@ branch = true
 source = ["os_autoinst"]
 
 [tool.coverage.report]
-fail_under = 0
+fail_under = 100
 show_missing = true
 skip_covered = true
 

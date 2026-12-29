@@ -96,7 +96,7 @@ if (PYTEST_PATH)
         NAME test-python-testsuite
         # Keep this serial: t/93-lua-host.py, t/83b-qemu-backend-start.py and
         # t/83b3-qemu-backend-lifecycle.py still have order-dependent state under -n auto.
-        COMMAND "${PYTEST_PATH}" -v --cov --cov-report=xml --cov-report=term-missing
+        COMMAND "${PYTEST_PATH}" -v --cov --cov-fail-under=100 --cov-report=xml --cov-report=term-missing
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
     # The current python files are data/fake modules for other tests, not pytest-runnable tests themselves.
@@ -115,6 +115,11 @@ if (CARGO_PATH)
     add_test(
         NAME test-cargo-clippy
         COMMAND "${CARGO_PATH}" clippy --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml" --all-targets -- -D warnings
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+    add_test(
+        NAME test-cargo-coverage
+        COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-rust-coverage" "${CMAKE_CURRENT_BINARY_DIR}/rust-coverage.json"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
 endif ()

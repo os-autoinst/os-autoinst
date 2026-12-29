@@ -297,6 +297,10 @@ fn zrle_canvas_size(image: &Image, right: usize, bottom: usize) -> Option<(usize
         .map(|_| (width, height))
 }
 
+fn geometry_to_usize(value: i64) -> Result<usize, ZrleError> {
+    usize::try_from(value).map_err(|_| ZrleError::Geometry)
+}
+
 /// ZRLE tiles as described in RFB 3.8; returns the bytes consumed. The
 /// destination image is only replaced after a complete decode.
 pub fn map_raw_data_zrle(
@@ -311,10 +315,8 @@ pub fn map_raw_data_zrle(
     if x < 0 || y < 0 || w < 0 || h < 0 {
         return Err(ZrleError::Geometry);
     }
-    let right = usize::try_from(x.checked_add(w).ok_or(ZrleError::Geometry)?)
-        .map_err(|_| ZrleError::Geometry)?;
-    let bottom = usize::try_from(y.checked_add(h).ok_or(ZrleError::Geometry)?)
-        .map_err(|_| ZrleError::Geometry)?;
+    let right = geometry_to_usize(x.checked_add(w).ok_or(ZrleError::Geometry)?)?;
+    let bottom = geometry_to_usize(y.checked_add(h).ok_or(ZrleError::Geometry)?)?;
     let (canvas_width, canvas_height) =
         zrle_canvas_size(image, right, bottom).ok_or(ZrleError::Geometry)?;
     let mut canvas = if canvas_width > image.width || canvas_height > image.height {
@@ -477,3 +479,13 @@ fn advance_run(
 }
 
 const _: () = assert!(CHANNELS == 3);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn geometry_conversion_rejects_negative_values() {
+        assert_eq!(geometry_to_usize(-1), Err(ZrleError::Geometry));
+    }
+}

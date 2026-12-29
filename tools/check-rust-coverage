@@ -1,0 +1,37 @@
+#!/bin/bash
+# Copyright SUSE LLC
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+
+json=${1:-build/rust-coverage.json}
+coverage_min=${COVERAGE_MIN:-100}
+
+if ! cargo llvm-cov --version > /dev/null 2>&1; then
+    echo "cargo-llvm-cov missing: cargo install cargo-llvm-cov" >&2
+    exit 1
+fi
+if ! command -v jq > /dev/null 2>&1; then
+    echo "jq missing, needed to assert branch coverage" >&2
+    exit 1
+fi
+if [[ -z ${LLVM_COV:-} ]] && ! command -v llvm-cov > /dev/null 2>&1 && command -v llvm-cov-23 > /dev/null 2>&1; then
+    export LLVM_COV=llvm-cov-23
+fi
+if [[ -z ${LLVM_PROFDATA:-} ]] && ! command -v llvm-profdata > /dev/null 2>&1 && command -v llvm-profdata-23 > /dev/null 2>&1; then
+    export LLVM_PROFDATA=llvm-profdata-23
+fi
+
+mkdir -p "$(dirname "$json")"
+env RUSTC_BOOTSTRAP=1 RUSTFLAGS="${RUSTFLAGS:-} -Zcoverage-options=branch" \
+    cargo llvm-cov --manifest-path rust/Cargo.toml --json --output-path "$json" \
+    --ignore-filename-regex '/rustc-[^/]+/'
+if ! jq -e --argjson min "$coverage_min" '
+    .data[0].totals as $t
+    | ($t.branches.count > 0)
+      and ($t.lines.percent >= $min)
+      and ($t.functions.percent >= $min)
+      and ($t.branches.percent >= $min)' "$json" > /dev/null 2>&1; then
+    echo "Rust coverage under ${coverage_min}%:" >&2
+    jq -c '.data[0].totals | {lines: .lines.percent, functions: .functions.percent, branches: .branches}' "$json" >&2
+    exit 1
+fi

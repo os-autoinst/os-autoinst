@@ -36,6 +36,7 @@ RUN zypper in -y -C \
        ipxe-bootimgs \
        jq \
        libturbojpeg0 \
+       llvm23 \
        lua \
        ninja \
        openssh-clients \

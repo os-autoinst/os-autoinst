@@ -298,6 +298,11 @@ def test_needle_lifecycle_and_methods(tmp_path: Path) -> None:
     n_share2.unregister("reason3")
 
 
+def test_wrap_match_preserves_non_mapping_needle_values() -> None:
+    match = {"needle": "already-wrapped", "ok": True}
+    assert needle.wrap_match(match) == match
+
+
 def test_tags_search_and_all(tmp_path: Path) -> None:
     needle.set_needles_dir(tmp_path)
     (tmp_path / "n1.png").write_bytes(b"\x89PNG\r\n\x1a\n")

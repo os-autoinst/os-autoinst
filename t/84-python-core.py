@@ -91,6 +91,10 @@ def test_write_unsupported_extension() -> None:
         assert not needle.write(Path(directory) / "image.gif")
 
 
+def test_decode_empty_bytes_returns_none() -> None:
+    assert core.decode(b"") is None
+
+
 def test_scale_matches_the_corpus() -> None:
     """Shrinking, the 2x area path, odd ratios and grey padding keep the C++ bytes."""
     with core.Image.read(SCENE) as scene:

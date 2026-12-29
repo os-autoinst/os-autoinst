@@ -28,7 +28,7 @@ def _split_perl_arguments(
 ) -> tuple[list[object], dict[str, object]]:
     """Split trailing Perl key/value pairs that name method parameters."""
     count = len(args)
-    for offset in range(count + 1):
+    for offset in range(count):
         if (count - offset) % 2:
             continue
         keys = range(offset, count, 2)

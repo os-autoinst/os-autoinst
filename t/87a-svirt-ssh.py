@@ -175,6 +175,14 @@ def test_ssh_channel_requests_the_perl_pty_and_merges_stderr():
     assert rejected_pty.pty(1) is False
 
 
+def test_ssh_channel_passes_pty_modes_when_paramiko_supports_them(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(svirt_ssh, "_PTY_MODES_SUPPORTED", True)
+    inner = FakeParamikoChannel()
+    channel = SshChannel(inner)
+    assert channel.pty("dumb", {"echo": 1}, 2048) is True
+    assert inner.pty_kwargs == {"term": "dumb", "width": 2048, "height": 24, "modes": {"echo": 1}}
+
+
 def test_ssh_channel_decodes_utf8_split_across_reads():
     channel = SshChannel(FakeParamikoChannel(stdout=[b"gr\xc3", b"\xbc\xc3\x9f"]))
 

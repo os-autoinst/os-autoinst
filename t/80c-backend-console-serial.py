@@ -48,6 +48,7 @@ def test_serial(monkeypatch, tmp_path):
 
     (tmp_path / "serial0").unlink()
     assert backend.clear_serial_buffer() == 0
+    assert backend.read_serial(0) == ("", 0)
 
 
 def test_serial_no_regex_list(monkeypatch, tmp_path):

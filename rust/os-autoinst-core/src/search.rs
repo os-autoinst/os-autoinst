@@ -566,6 +566,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn rejects_roi_coordinate_addition_overflow() {
+        let mut scene = Image::from_raw(2, 2, vec![0; 12]);
+        let mut needle = Image::from_raw(1, 1, vec![0; 3]);
+        for (x, y, width, height) in [(i64::MAX, 0, 1, 1), (0, i64::MAX, 1, 1)] {
+            let result = search(&mut scene, &mut needle, Rect::new(x, y, width, height), 0);
+            assert_eq!(result, Err(SearchError::OutOfRange));
+        }
+    }
+
+    #[test]
+    fn rejects_roi_larger_than_the_needle_dimensions() {
+        let mut scene = Image::from_raw(10, 10, vec![0; 300]);
+        let mut needle = Image::from_raw(2, 2, vec![0; 12]);
+        for (width, height) in [(3, 1), (1, 3)] {
+            let result = search(&mut scene, &mut needle, Rect::new(0, 0, width, height), 0);
+            assert_eq!(result, Err(SearchError::OutOfRange));
+        }
+    }
+
     fn speckle(width: usize, height: usize, salt: usize) -> Vec<u8> {
         (0..width * height * CHANNELS)
             .map(|index| ((index * 37 + salt) % 251) as u8)

@@ -73,3 +73,11 @@ def test_read_stream_timeout(monkeypatch, tmp_path):
     assert proc.read_stdout(10, 0) == b""
     assert proc.read_stderr(10, 0) == b""
     proc.stop_qemu(1)
+
+
+def test_reader_stops_when_the_stream_errors():
+    class BrokenStream:
+        def read(self, _size):
+            raise OSError("closed stream")
+
+    Proc()._reader(BrokenStream(), bytearray())

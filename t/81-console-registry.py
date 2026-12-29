@@ -257,6 +257,14 @@ def test_registry_reset_disable_reenable(monkeypatch):
     assert console.activated_calls == 0
 
 
+def test_registry_lifecycle_skips_legacy_consoles():
+    registry = ConsoleRegistry({"legacy": {"class": "consoles::legacy", "args": {}}})
+    registry.disable()
+    registry.reenable()
+    registry.save_snapshots("legacy")
+    registry.load_snapshots("legacy")
+
+
 def test_registry_add_console_and_persistence():
     registry = make_registry({
         "OS_AUTOINST_IMPL_CONSOLE_WORK": "python",

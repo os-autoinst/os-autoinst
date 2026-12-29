@@ -198,6 +198,19 @@ def test_stop_ssh_serial_removes_the_socket_when_the_transport_dropped_it(tmp_pa
     assert FakeSSHClient.last.closed is True
 
 
+def test_stop_ssh_serial_without_any_socket_disconnects():
+    backend, session = make_backend(FakeParamikoChannel())
+    backend.start_ssh_serial()
+    backend._serial_socket = None
+    session._client.transport.sock = None
+
+    backend.stop_ssh_serial()
+
+    assert backend._serial_ssh is None
+    assert backend._serial_socket is None
+    assert FakeSSHClient.last.closed is True
+
+
 def test_check_ssh_serial_closes_the_connection_on_a_read_error(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     backend, session = make_backend(FakeParamikoChannel(read_error=OSError("connection reset")))
