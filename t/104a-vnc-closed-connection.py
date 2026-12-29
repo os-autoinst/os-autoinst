@@ -1,6 +1,8 @@
 # Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+# ruff: file-ignore[private-member-access]
+
 from os_autoinst.console.vnc_base import VncBase
 from os_autoinst.console.vnc_errors import VNCClosedError
 
@@ -9,7 +11,8 @@ class _ClosingVNC:
     _framebuffer = None
     socket = None
 
-    def update_framebuffer(self):
+    @staticmethod
+    def update_framebuffer():
         raise VNCClosedError("socket closed: 0")
 
 
