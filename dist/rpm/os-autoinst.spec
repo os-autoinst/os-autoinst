@@ -182,6 +182,11 @@ installed OS.
 Summary:        Development package pulling in all build+test dependencies
 Group:          Development/Tools/Other
 Requires:       %devel_requires
+%if 0%{?suse_version} >= 1699
+# Temporary workaround for the ffmpeg-8/ffmpeg-8-mini-libs conflict,
+# remove after https://src.opensuse.org/jengelh/ffmpeg-8/pulls/2 is merged
+Requires:       ffmpeg >= 9
+%endif
 
 %description devel
 Development package pulling in all build+test dependencies.
