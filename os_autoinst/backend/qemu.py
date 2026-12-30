@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from os_autoinst import log, osutils
 from os_autoinst.backend.base import Backend
@@ -44,6 +44,7 @@ from os_autoinst.backend.qemu_setup import QemuSetupMixin
 from os_autoinst.backend.qemu_snapshot import SnapshotMixin
 from os_autoinst.backend.virt import VirtBackend
 from os_autoinst.qemu.builder import QemuBuilder, is_arm, is_riscv
+from os_autoinst.qemu.hw_profiles import get_profile
 from os_autoinst.qemu.proc import Proc
 
 if TYPE_CHECKING:
@@ -109,6 +110,7 @@ class QemuBackend(
         self.allocated_vlan_tags: list[object] = []
         self._qemu_saved_request_interval: float | None = None
         self._children_processes: list[subprocess.Popen[bytes]] = []
+        self.hwprofile: dict[str, object] = {"provides": []}
 
     def determine_qemu_version(self, qemubin: str) -> str:
         """Query QEMU for its version and store it on this backend."""
@@ -165,6 +167,38 @@ class QemuBackend(
 
     _assert_port_availability = staticmethod(assert_port_availability)
 
+    def _profile_has(self, capability: str) -> bool:
+        """Return whether the active hardware profile provides a capability."""
+        return capability in cast("list[str]", self.hwprofile.get("provides", []))
+
+    def _apply_hwprofile(self, builder: QemuBuilder) -> None:
+        """Apply the configured predefined or custom QEMU hardware profile."""
+        value = self.variables.get("QEMU_HWPROFILE")
+        name = "default" if value is None else str(value)
+        path: Path | None = None
+        if name.startswith("/"):
+            path = Path(name)
+        elif self.variables.get("CASEDIR"):
+            path = Path(str(self.variables["CASEDIR"])) / name
+        if path is not None and path.is_file():
+            log.diag(f"Loading custom QEMU hardware profile from {path}")
+            for line in path.read_text(encoding="utf-8").splitlines():
+                tokens = line.split("#", 1)[0].split()
+                if tokens:
+                    tokens[0] = tokens[0].lstrip("-")
+                    builder.static_param(*tokens)
+            self.hwprofile = {"provides": []}
+            return
+        arch = str(self.variables.get("ARCH") or "")
+        profile = get_profile(name, arch)
+        if profile is None:
+            msg = f"QEMU hardware profile '{name}' not found for architecture '{arch}'"
+            raise RuntimeError(msg)
+        log.diag(f"Applying QEMU hardware profile: {name}")
+        for args in profile["args"]:
+            builder.static_param(*args)
+        self.hwprofile = profile
+
     def start_qemu(self) -> None:
         """Configure QEMU, start its child process and establish communication."""
         qemubin, qemuimg = self._init_qemu_binaries()
@@ -172,8 +206,6 @@ class QemuBackend(
         builder.proc = self.proc
 
         bootfrom, settings = self._prepare_settings()
-
-        add_graphics_backend(builder, self.variables, int(self.xres), int(self.yres))
 
         arch = str(self.variables.get("ARCH") or "")
         use_usb_kbd = False

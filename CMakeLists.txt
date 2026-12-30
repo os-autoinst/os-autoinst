@@ -17,7 +17,6 @@ set(PERL_FILES
     signalblocker.pm
     OpenQA/Benchmark/Stopwatch.pm
     OpenQA/Isotovideo/Interface.pm
-    OpenQA/Qemu/HWProfiles.pm
     OpenQA/Test/RunArgs.pm
 )
 set(MISC_FILES

@@ -316,6 +316,30 @@ def test_qemu_append_follows_perl_splitting():
     QemuBackend._apply_qemu_append(builder, "version -M ? - -chartest")
     assert builder.params == ["-version", "-M", "?", "-", "-chartest"]
 
+    builder = QemuBuilder()
+    QemuBackend._apply_qemu_append(builder, "append console=ttyS0")
+    assert builder.params == ["-append", "console=ttyS0"]
+
+    builder = QemuBuilder()
+    QemuBackend._apply_qemu_append(builder, "append root=/dev/sda append=2")
+    assert builder.params == ["-append", "root=/dev/sda append=2"]
+
+    builder = QemuBuilder()
+    QemuBackend._apply_qemu_append(builder, "append")
+    assert builder.params == ["-append"]
+
+    builder = QemuBuilder()
+    QemuBackend._apply_qemu_append(builder, "append  console=ttyS0")
+    assert builder.params == ["-append", "console=ttyS0"]
+
+    builder = QemuBuilder()
+    QemuBackend._apply_qemu_append(builder, "device virtio-blk,logappend=on -smp 2")
+    assert builder.params == ["-device", "virtio-blk,logappend=on", "-smp", "2"]
+
+    builder = QemuBuilder()
+    QemuBackend._apply_qemu_append(builder, "append root=/dev/sda quiet -device virtio-blk,logappend=on")
+    assert builder.params == ["-append", "root=/dev/sda quiet", "-device", "virtio-blk,logappend=on"]
+
 
 def test_start_qemu_variants(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)

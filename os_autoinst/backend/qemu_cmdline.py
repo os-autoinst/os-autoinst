@@ -5,12 +5,14 @@
 from __future__ import annotations
 
 import os
+import re
 import socket
 from pathlib import Path
 
 from os_autoinst import log, osutils
 from os_autoinst.backend.errors import LegacyConsoleError
 from os_autoinst.backend.qemu_params import (
+    add_graphics_backend,
     assert_port_availability,
     create_virtio_console_fifos,
     extract_hostfwd_ports,
@@ -86,7 +88,7 @@ class CmdlineMixin:
                 builder.static_param(attr.lower(), self.variables[attr])
 
     def _add_input(self, builder: QemuBuilder, arch: str, *, use_usb_kbd: bool) -> None:
-        if not self.variables.get("QEMU_NO_TABLET"):
+        if not self.variables.get("QEMU_NO_TABLET") and not self._profile_has("usb"):
             tablet_dev = (
                 "nec-usb-xhci"
                 if (self.variables.get("OFW") or arch == "aarch64")
@@ -98,7 +100,10 @@ class CmdlineMixin:
 
         if use_usb_kbd:
             builder.static_param("device", "usb-kbd")
-        if self.variables.get("QEMU_VIRTIO_KEYBOARD") if "QEMU_VIRTIO_KEYBOARD" in self.variables else is_s390x(arch):
+        keyboard_default = (
+            self.variables.get("QEMU_VIRTIO_KEYBOARD") if "QEMU_VIRTIO_KEYBOARD" in self.variables else is_s390x(arch)
+        )
+        if keyboard_default and not self._profile_has("input"):
             builder.static_param("device", "virtio-keyboard")
         if self.variables.get("FIDO2"):
             builder.static_param("device", "canokey,file=canokey")
@@ -172,7 +177,8 @@ class CmdlineMixin:
 
         virtio_consoles = virtio_console_names(self.variables)
         if virtio_consoles:
-            builder.static_param("device", "virtio-serial")
+            if not self._profile_has("virtio-serial"):
+                builder.static_param("device", "virtio-serial")
             for name in virtio_consoles:
                 builder.static_param("chardev", [f"pipe,id={name},path={name},logfile={name}.log,logappend=on"])
                 builder.static_param("device", [f"virtconsole,chardev={name},name=org.openqa.console.{name}"])
@@ -185,9 +191,14 @@ class CmdlineMixin:
 
     @staticmethod
     def _apply_qemu_append(builder: QemuBuilder, qemu_append: object) -> None:
-        """Append extra QEMU options exactly as `sp(split ' ') for split / -/` does."""
+        """Append extra QEMU options, keeping a multi-word append value as one argument."""
         for chunk in str(qemu_append).split(" -"):
-            parts = chunk.split()
+            part = chunk.rstrip()
+            match = re.match(r"append\s+(.*)\Z", part, re.DOTALL)
+            if match:
+                builder.static_param("append", match.group(1), no_quotes=True)
+                continue
+            parts = part.split()
             if parts:
                 builder.static_param(*parts)
             else:
@@ -208,14 +219,15 @@ class CmdlineMixin:
             and str(self.variables.get("QEMU_VIDEO_DEVICE") or "") != "virtio-vga-gl"
         ):
             builder.static_param("only-migratable")
-        builder.static_param("chardev", "ringbuf,id=serial0,logfile=serial0,logappend=on")
-        builder.static_param("serial", "chardev:serial0")
+        self._apply_hwprofile(builder)
+        if not self._profile_has("graphics"):
+            add_graphics_backend(builder, self.variables, int(self.xres), int(self.yres))
 
         self._add_audio_and_fdc(builder, arch)
         self._add_base_hardware(builder)
         self._add_network_devices(builder, basedir, settings)
 
-        if self.variables.get("QEMU_VIRTIO_RNG", 1):
+        if self.variables.get("QEMU_VIRTIO_RNG", 1) and not self._profile_has("rng"):
             rngdev = "virtio-rng" if is_s390x(arch) else "virtio-rng-pci"
             builder.static_param("object", "rng-random,filename=/dev/urandom,id=rng0")
             builder.static_param("device", f"{rngdev},rng=rng0")
