@@ -56,9 +56,7 @@ def _asset_route(app: CommandApp, assettype: str, assetname: str, relpath: str |
         return NOT_FOUND
     if relpath is not None and not is_allowed_path(relpath):
         return NOT_FOUND
-    path = Path(app.root, assetname)
-    if not path.is_file():
-        path = Path(app.root, str(app.vars.get("ASSETDIR", ".")), assettype, assetname)
+    path = runtime_vars.asset_path(assettype, assetname, root=app.root, assetdir=app.vars.get("ASSETDIR"))
     if relpath is not None:
         path /= relpath
     emit("info", f"Asset requested: {path}")

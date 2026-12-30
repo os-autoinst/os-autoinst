@@ -128,6 +128,22 @@ def test_find_script_and_parse_test_path(tmp_path: Path) -> None:
     vars.set_var("CASEDIR", str(case_dir))
     assert autotest.find_script("case.pm") == case_dir / "case.pm"
 
+
+def test_find_script_prefers_pool_asset_and_returns_absolute_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pool = tmp_path / "pool"
+    pool.mkdir()
+    (pool / "asset_module.pm").write_text("1;", encoding="utf-8")
+    asset_dir = tmp_path / "assets"
+    (asset_dir / "other").mkdir(parents=True)
+    (asset_dir / "other" / "asset_module.pm").write_text("1;", encoding="utf-8")
+    monkeypatch.chdir(pool)
+    vars.set_var("WHEELS_DIR", None)
+    vars.set_var("ASSETDIR", str(asset_dir))
+    vars.set_var("CASEDIR", str(tmp_path / "case"))
+    assert autotest.find_script("asset_module.pm") == pool / "asset_module.pm"
+
     # parse_test_path
     name, cat = autotest.parse_test_path("tests/installation/boot.pm")
     assert name == "boot"

@@ -112,12 +112,11 @@ def find_script(script: str) -> Path:
     for match in Path(wheels_dir).glob(f"*/tests/{script}"):
         return match
 
-    assetdir = autoinst_vars.get_var("ASSETDIR")
-    if assetdir:
-        override = Path(str(assetdir)) / "other" / script
-        if override.is_file():
-            log.diag(f"Found override test module for {script}: {override}")
-            return override
+    override = autoinst_vars.asset_path("other", script, assetdir=autoinst_vars.get_var("ASSETDIR"))
+    if override.is_file():
+        absolute = override.resolve()
+        log.diag(f"Found override test module for {script}: {absolute}")
+        return absolute
 
     casedir = autoinst_vars.get_var("CASEDIR")
     if casedir:

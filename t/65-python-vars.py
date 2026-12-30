@@ -10,6 +10,7 @@ import pytest
 from os_autoinst.testapi_vars import _scale_timeout
 from os_autoinst.vars import (
     Vars,
+    asset_path,
     clear_vars,
     get_var,
     init_vars,
@@ -208,6 +209,19 @@ def test_vars_class_and_branches(tmp_path: Path) -> None:
     clear_vars()
     set_var("KEY", "VAL")
     assert to_dict() == {"KEY": "VAL"}
+
+
+def test_asset_path_prefers_pool_copy_and_falls_back(tmp_path: Path) -> None:
+    (tmp_path / "cached.pm").write_text("pool", encoding="utf-8")
+    assert asset_path("other", "cached.pm", root=tmp_path) == tmp_path / "cached.pm"
+    assert (
+        asset_path("other", "missing.pm", root=tmp_path, assetdir="assets")
+        == tmp_path / "assets" / "other" / "missing.pm"
+    )
+    assert asset_path("other", "sub/missing.pm", root=tmp_path, assetdir="assets") == (
+        tmp_path / "assets" / "other" / "sub" / "missing.pm"
+    )
+    assert asset_path("other", "missing.pm", root=tmp_path).as_posix() == (tmp_path / "other" / "missing.pm").as_posix()
 
 
 def test_scale_timeout_with_and_without_timeout_scale() -> None:

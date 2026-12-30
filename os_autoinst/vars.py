@@ -123,6 +123,16 @@ def get_var(key: str, default: object = None) -> object:
     return _VARS.get(key, default)
 
 
+def asset_path(asset_type: str, asset_name: str, *, root: Path | str = ".", assetdir: object = None) -> Path:
+    """Return where a job asset is expected, preferring a copy in the pool directory."""
+    if "/" not in asset_name:
+        pool_path = Path(root, asset_name)
+        if pool_path.is_file():
+            return pool_path
+    directory = "." if assetdir is None else str(assetdir)
+    return Path(root, directory, asset_type, asset_name)
+
+
 def set_var(key: str, value: object) -> None:
     """Set variable key and value in global storage."""
     _VARS[key] = value
