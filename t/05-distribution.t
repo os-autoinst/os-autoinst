@@ -288,7 +288,6 @@ subtest 'level3_marker_correlation' => sub {
             $string =~ s/\\([^A-Za-z0-9])/$1/g;
             my ($marker) = ($string =~ /(\Q$hash\E\.\d+)/);
             return "$marker-0-" if defined $marker;
-            return "$hash-0-";
     });
     $exit_code = $d->script_run("echo\tfoo");
     is $exit_code, 0, 'script_run handles commands containing tab characters by falling back to legacy markers';
