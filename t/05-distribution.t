@@ -284,7 +284,9 @@ subtest 'level3_marker_correlation' => sub {
     $mock_testapi->redefine(wait_serial => sub ($regexp, @) {
             push @regexes_seen, $regexp;
             my $hash = testapi::hashed_string("SRecho\tfoo" . $bmwqemu::default_timeout);
-            my ($marker) = ("$regexp" =~ /(\Q$hash\E\.\d+)/);
+            my $string = "$regexp";
+            $string =~ s/\\([^A-Za-z0-9])/$1/g;
+            my ($marker) = ($string =~ /(\Q$hash\E\.\d+)/);
             return "$marker-0-" if defined $marker;
             return "$hash-0-";
     });
@@ -532,14 +534,18 @@ subtest 'markers with counter match wait patterns' => sub {
     $mock_testapi->redefine(get_var => sub { $_[0] eq 'PRETTY_SERIAL_MARKER' ? 1 : undef });
     $mock_testapi->redefine(backend_get_wait_still_screen_on_here_doc_input => sub { 0 });
     $testapi::serialdev = 'ttyS0';
+    my $seen_wait_pattern;
     $mock_testapi->redefine(wait_serial => sub ($regexp, @) {
             my $string = ref $regexp eq 'Regexp' ? "$regexp" : $regexp;
-            if ($string =~ /SCRIPT_FINISHED([A-Za-z0-9_~]+\.\d+)/) {
+            my $plain = $string;
+            $plain =~ s/\\([^A-Za-z0-9])/$1/g;
+            if ($plain =~ /SCRIPT_FINISHED([A-Za-z0-9_~]+\.\d+)/) {
                 my $marker = $1;
                 return "$marker\nfoo\nSCRIPT_FINISHED$marker-0-";
             }
-            my ($marker) = $string =~ /([A-Za-z0-9_~]+\.\d+)-/;
+            my ($marker) = $plain =~ /([A-Za-z0-9_~]+\.\d+)-/;
             return undef unless defined $marker;
+            $seen_wait_pattern //= $regexp;
             return $string =~ /\(\\d\+\)/ ? "$marker-0-" : "$marker-1234-";
     });
 
@@ -547,6 +553,8 @@ subtest 'markers with counter match wait patterns' => sub {
     is $d->script_run('echo same'), 0, 'first script_run matches its counter-suffixed wait pattern';
     my ($first_marker) = $typed =~ /echo ([A-Za-z0-9_~]+\.\d+)-\$\?-/;
     ok $first_marker, 'first script_run types a counter-suffixed marker';
+    (my $wildcard_marker = $first_marker) =~ s/\./x/;
+    ok !("$wildcard_marker-0-" =~ $seen_wait_pattern), 'wait pattern matches the marker dot literally rather than as a wildcard';
     $typed = '';
     is $d->script_run('echo same'), 0, 'second script_run matches its counter-suffixed wait pattern';
     my ($second_marker) = $typed =~ /echo ([A-Za-z0-9_~]+\.\d+)-\$\?-/;

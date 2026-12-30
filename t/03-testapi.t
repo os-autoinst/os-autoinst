@@ -62,6 +62,7 @@ sub fake_read_json ($fd) {
         $str =~ s/\)$//;
         $str =~ s/\((.*?)\)/$1/g;
         $str =~ s,\\d\+(\\s\+\\S\+)?,$fake_exit,;
+        $str =~ s/\\([^A-Za-z0-9])/$1/g;    # backend output contains the literal marker, not regex escapes
         return {ret => {matched => $fake_matched, string => $str}};
     }
     elsif ($cmd eq 'backend_select_console') {
@@ -126,6 +127,7 @@ sub fake_read_json ($fd) {
 # (including the monotonic counter) from the awaited pattern.
 sub fake_wait_serial_result ($pattern, $exit, $body, $prefix = '', $suffix = '') {
     my $string = ref $pattern eq 'Regexp' ? "$pattern" : $pattern;
+    $string =~ s/\\([^A-Za-z0-9])/$1/g;    # unescape quotemeta'ed marker characters
     my $marker = ($string =~ /(XXX\.\d+)/)[0] // 'XXX.0';
     return "$prefix$marker\n$body\nSCRIPT_FINISHED$marker-$exit-$suffix";
 }
@@ -451,6 +453,7 @@ sub assert_script_sudo_test ($waittime, $is_serial_terminal) {
     $mock_testapi->redefine(hashed_string => 'XXX');
     $mock_testapi->redefine(wait_serial => sub ($regexp, @) {
             my $string = ref $regexp eq 'Regexp' ? "$regexp" : $regexp;
+            $string =~ s/\\([^A-Za-z0-9])/$1/g;
             my ($marker) = $string =~ /(XXX\.\d+)/;
             return defined $marker ? "$marker-0-" : 'XXX-0-';
     });
@@ -908,7 +911,7 @@ sub script_output_test ($is_serial_terminal) {
     is script_output('echo foo'), 'foo', 'script_output handles pre-marker pending text correctly';
 
     $mock_testapi->redefine(wait_serial => sub {
-            return 'none' unless $_[0] =~ /SCRIPT_FINISHEDXXX\.\d+/;
+            return 'none' unless $_[0] =~ /SCRIPT_FINISHEDXXX\\?\.\d+/;
             return;
     });
     throws_ok { script_output('timeout'); } qr/timeout/, 'die expected with timeout';

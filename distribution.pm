@@ -212,7 +212,7 @@ sub script_run ($self, $cmd, @args) {
             return ($res =~ $regex)[0];
         }
         $str = hashed_string_counter(testapi::hashed_string('SR' . $cmd . $args{timeout}));
-        $wait_pattern = qr/$str-(\d+)-/;
+        $wait_pattern = qr/\Q$str\E-(\d+)-/;
         if ($level == 2) {
             # _OAM: openQA Marker, passes the expected marker string to the shell hook
             testapi::type_string "export _OAM=$str; $cmd\n", max_interval => $args{max_interval};
@@ -276,8 +276,8 @@ sub background_script_run ($self, $cmd, %args) {
     else {
         testapi::type_string "$marker > /dev/$testapi::serialdev\n";
     }
-    my $res = testapi::wait_serial(qr/$str-\d+-/, quiet => $args{quiet}, internal_marker => 1);
-    die 'PID marker not found' unless ($res =~ m/$str-(\d+)-/);
+    my $res = testapi::wait_serial(qr/\Q$str\E-\d+-/, quiet => $args{quiet}, internal_marker => 1);
+    die 'PID marker not found' unless ($res =~ m/\Q$str\E-(\d+)-/);
     return $1;
 }
 
@@ -356,7 +356,7 @@ sub script_output ($self, $script, @args) {
         testapi::wait_serial('> ', no_regex => 1, quiet => 1);
         testapi::type_string "$script\n$heretag\n";
         testapi::wait_serial("> $heretag", no_regex => 1, quiet => 1);
-        testapi::wait_serial(qr/$marker-(0)-/, capture_name => 'Exit code', quiet => 1, internal_marker => 1);
+        testapi::wait_serial(qr/\Q$marker\E-(0)-/, capture_name => 'Exit code', quiet => 1, internal_marker => 1);
     }
     elsif ($args{type_command}) {
         my $cat = "cat - > $script_path;";
@@ -388,7 +388,7 @@ sub script_output ($self, $script, @args) {
     else {
         testapi::type_string "($run_script) | tee /dev/$testapi::serialdev\n";
     }
-    my $output = testapi::wait_serial(qr/SCRIPT_FINISHED$marker-(\d+)-/, capture_name => 'Exit code', timeout => $args{timeout}, record_output => 1, quiet => $args{quiet}, internal_marker => 1)
+    my $output = testapi::wait_serial(qr/SCRIPT_FINISHED\Q$marker\E-(\d+)-/, capture_name => 'Exit code', timeout => $args{timeout}, record_output => 1, quiet => $args{quiet}, internal_marker => 1)
       || croak "script timeout: $script";
 
     if ($output !~ "SCRIPT_FINISHED$marker-0-") {
@@ -402,7 +402,7 @@ sub script_output ($self, $script, @args) {
     }
 
     # and the markers including internal exit catcher
-    my $out = $output =~ /$marker\r?\n(?<expected_output>.*?)SCRIPT_FINISHED$marker-\d+-/s ? $+ : '';
+    my $out = $output =~ /\Q$marker\E\r?\n(?<expected_output>.*?)SCRIPT_FINISHED\Q$marker\E-\d+-/s ? $+ : '';
     # trim whitespaces
     $out =~ s/^\s+|\s+$//g;
     return $out;
