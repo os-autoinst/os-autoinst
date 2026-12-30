@@ -34,6 +34,7 @@ USTREAMER_LAYOUTS = {
     7: (32, 52, 128),
     8: (32, 52, 128),
     10: (32, 68, 160),
+    11: (48, 84, 176),
 }
 PPM_HEADER = re.compile(rb"P6\n(\d+) (\d+)\n(\d+)\n")
 FRAME_ABI = {
@@ -204,7 +205,7 @@ class UstreamerSink:
             return None
         layout = USTREAMER_LAYOUTS.get(version)
         if layout is None:
-            message = f"Unsupported ustreamer version '{version}' (only versions 4, 7 and 8 are supported)"
+            message = f"Unsupported ustreamer version '{version}' (only versions 4, 7, 8, 10 and 11 are supported)"
             raise RuntimeError(message)
         clock_offset, meta_offset, data_offset = layout
         clock_value = ctypes.c_longdouble(time.clock_gettime(time.CLOCK_MONOTONIC))

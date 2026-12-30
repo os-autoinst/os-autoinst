@@ -258,7 +258,12 @@ def ustreamer_frame(
     data: bytes = b"",
 ) -> bytes:
     """Build one memsink mapping from the documented ustreamer shared struct layout."""
-    clock_offset, meta_offset, data_offset = {4: (112, 32, 129), 7: (32, 52, 128), 10: (32, 68, 160)}[version]
+    clock_offset, meta_offset, data_offset = {
+        4: (112, 32, 129),
+        7: (32, 52, 128),
+        10: (32, 68, 160),
+        11: (48, 84, 176),
+    }[version]
     used = len(data) if used is None else used
     buffer = bytearray(data_offset + len(data))
     buffer[0:32] = struct.pack("<QL4xQQ", video_frames.USTREAMER_MAGIC, version, frame_id, used)

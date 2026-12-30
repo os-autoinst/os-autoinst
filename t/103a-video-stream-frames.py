@@ -162,6 +162,12 @@ def test_ustreamer_frames(tmp_path, monkeypatch):
             "ustreamer:///dev/video0?format=JPEG",
             True,
         ),
+        (
+            "ustreamer11-shared-full-frame-bgr3",
+            "ustreamer11-shared-full-frame-bgr3.png",
+            "ustreamer:///dev/video0?format=BGR3",
+            False,
+        ),
     ]
     for fixture, png, url, jpeg in cases:
         sink.write_bytes((harness.DATA / fixture).read_bytes())
