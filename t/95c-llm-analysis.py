@@ -207,6 +207,16 @@ def test_run_routes_and_writes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     llm_analysis.run(results)
 
 
+def test_run_writes_analysis_as_utf8(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    results = tmp_path / "testresults"
+    write_results(results, [{"name": "first", "result": "fail"}])
+    monkeypatch.setattr(llm_analysis, "build_prompt", lambda context: "P")
+    monkeypatch.setattr(llm_analysis, "query_llm_api", lambda prompt, url, model: "Grüße — 日本語")
+    vars.set_var("LLM_FAILURE_ANALYSIS_CMD", None)
+    llm_analysis.run(results)
+    assert (results / "llm-failure-analysis.txt").read_bytes().decode("utf-8") == "Grüße — 日本語"
+
+
 def test_run_uses_configured_endpoint(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     results = tmp_path / "testresults"
     write_results(results, [{"name": "first", "result": "fail"}])
