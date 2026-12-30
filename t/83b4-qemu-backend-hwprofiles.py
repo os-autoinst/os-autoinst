@@ -26,7 +26,7 @@ def _start_qemu(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variables: dict
     monkeypatch.setattr(backend, "_init_qemu_binaries", lambda: ("/usr/bin/qemu-system-x86_64", "/usr/bin/qemu-img"))
     monkeypatch.setattr(backend.proc, "init_blockdev_images", lambda: None)
     monkeypatch.setattr(backend.proc, "exec_qemu", lambda cmdline: captured.extend(cmdline) or 42)
-    monkeypatch.setattr(backend.proc, "connect_qmp", lambda: FakeQmp())
+    monkeypatch.setattr(backend.proc, "connect_qmp", FakeQmp)
     monkeypatch.setattr(qemu_module.osutils, "run", lambda *args: (0, ""))
     backend.start_qemu()
     return backend, captured
