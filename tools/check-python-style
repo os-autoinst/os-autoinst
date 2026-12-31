@@ -1,7 +1,19 @@
 #!/bin/sh -e
+# The Author tests container ships this ruff; a different local build can accept
+# suppressions the CI one rejects, so fail loudly instead of guessing.
+RUFF_VERSION=0.16.2
 # fall back to find if there is no git, e.g. in package builds
-# shellcheck disable=SC2046
 RUFF="${1:-ruff}"
+if ! command -v "$RUFF" > /dev/null 2>&1; then
+    echo "ruff not found: $RUFF (expected version $RUFF_VERSION)" >&2
+    exit 1
+fi
+got_version=$("$RUFF" --version | awk '{print $2}')
+if [ "$got_version" != "$RUFF_VERSION" ]; then
+    echo "ruff version mismatch: expected $RUFF_VERSION, found $got_version at $RUFF" >&2
+    exit 1
+fi
+# shellcheck disable=SC2046
 set -- $(git ls-files "*.py" 2> /dev/null || find . -name '*.py')
 "$RUFF" check "$@"
 "$RUFF" format --check "$@"

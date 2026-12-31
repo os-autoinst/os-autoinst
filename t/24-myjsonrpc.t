@@ -160,4 +160,7 @@ throws_ok { myjsonrpc::read_json($isotovideo) } qr/Illegal seek/, 'error excepti
 close $isotovideo;
 close $child;
 
+my $pattern = qr/some.*pattern/;
+is Regexp::TO_JSON($pattern), "$pattern", 'regexp serialized as its string form';
+
 done_testing;

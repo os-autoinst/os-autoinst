@@ -1,4 +1,4 @@
-project(systemd)
+project(systemd LANGUAGES NONE)
 cmake_minimum_required(VERSION 3.17.0)
 
 set(pkglibexecdir "${CMAKE_INSTALL_PREFIX}/${OS_AUTOINST_DATA_DIR}")

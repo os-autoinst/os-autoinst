@@ -1,0 +1,14 @@
+[package]
+name = "os-autoinst-core"
+version = "0.1.0"
+edition = "2021"
+build = "build.rs"
+
+[lib]
+name = "os_autoinst_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+image_crate = { package = "image", version = "0.25.10", default-features = false, features = ["png", "pnm", "jpeg", "bmp"] }
+libc = "0.2"
+rustfft = "6.4"

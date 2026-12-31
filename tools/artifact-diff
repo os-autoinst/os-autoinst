@@ -1,0 +1,175 @@
+#!/usr/bin/env perl
+# Copyright SUSE LLC
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+use FindBin '$Bin';
+use lib "$Bin/../lib";
+use lib "$Bin/..";
+use lib "$Bin/../external/os-autoinst-common/lib";
+
+use Mojo::Base -strict, -signatures;
+use Getopt::Long qw(GetOptions);
+use Cpanel::JSON::XS ();
+use Text::Diff qw(diff);
+use File::Find qw(find);
+
+my $verbose;
+my $help;
+
+GetOptions(
+    'verbose|v' => \$verbose,
+    'help|h|?' => \$help,
+) or usage(1);
+
+sub usage ($exit_code = 0) {
+    print STDERR <<'EOF';
+usage: tools/artifact-diff [options] <run_dir_1> <run_dir_2>
+
+Options:
+  -v, --verbose  Output detailed differences
+  -h, --help     Show this help message
+
+Compares autoinst-log.txt, test_order.json, vars.json, and testresults/*
+between two run directories after applying parity normalization rules.
+EOF
+    exit $exit_code;
+}
+
+usage(0) if $help;
+
+my ($dir1, $dir2) = @ARGV;
+if (!defined $dir1 || !defined $dir2 || !-d $dir1 || !-d $dir2) {
+    print STDERR "Error: Both run directories must exist\n";
+    usage(2);
+}
+
+sub normalize_log_content ($content) {
+    my @lines = split /\r?\n/, $content;
+    for my $line (@lines) {
+        $line =~ s/\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\b/[TIMESTAMP]/g;
+        $line =~ s/\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b/[TIMESTAMP]/g;
+        $line =~ s/\b(?:pid|PID)[=:\s]+\d+\b/pid=[PID]/g;
+        $line =~ s/\[pid\s+\d+\]/[pid [PID]]/gi;
+        $line =~ s/\b(?:process|worker)\s+\d+\b/process [PID]/g;
+        $line =~ s{/(?:tmp|var/tmp)/[^\s"']+\.(?:sock|socket)}{[SOCKET]}g;
+        $line =~ s{/(?:tmp|var/tmp)/[^\s"']{6,}}{[TMPPATH]}g;
+        $line =~ s/\b[0-9a-fA-F]{8,40}\b/[HASH]/g;
+    }
+    return join("\n", @lines) . "\n";
+}
+
+sub normalize_json_val ($val) {
+    if (ref $val eq 'HASH') {
+        my %h;
+        for my $k (sort keys %$val) {
+            if ($k =~ /^(?:time|timestamp|ts|duration|start_time|stop_time)$/ && !ref $val->{$k}) {
+                $h{$k} = 0;
+            }
+            elsif ($k =~ /^(?:pid|PID)$/ && !ref $val->{$k}) {
+                $h{$k} = 0;
+            }
+            else {
+                $h{$k} = normalize_json_val($val->{$k});
+            }
+        }
+        return \%h;
+    }
+    elsif (ref $val eq 'ARRAY') {
+        return [map { normalize_json_val($_) } @$val];
+    }
+    elsif (defined $val && !ref $val) {
+        my $s = "$val";
+        $s =~ s{/(?:tmp|var/tmp)/[^\s"']{6,}}{[TMPPATH]}g;
+        return $s;
+    }
+    return $val;
+}
+
+sub normalize_file ($path) {
+    open my $fh, '<:raw', $path or return undef;
+    local $/;
+    my $content = <$fh>;
+    close $fh;
+
+    if ($path =~ /\.json$/) {
+        my $cjx = Cpanel::JSON::XS->new->utf8;
+        my $data = eval { $cjx->decode($content) };
+        if (defined $data) {
+            my $norm = normalize_json_val($data);
+            return Cpanel::JSON::XS->new->canonical->utf8->pretty->encode($norm);
+        }
+    }
+    elsif ($path =~ /autoinst-log\.txt$/) {
+        return normalize_log_content($content);
+    }
+    return $content;
+}
+
+sub collect_relative_files ($base_dir) {
+    my %files;
+    return \%files unless -d $base_dir;
+    find({
+            wanted => sub {
+                return unless -f;
+                my $rel = substr $File::Find::name, length($base_dir) + 1;
+                $files{$rel} = 1;
+            },
+            no_chdir => 1,
+    }, $base_dir);
+    return \%files;
+}
+
+sub run_diff () {
+    my %artifacts = (
+        'autoinst-log.txt' => 1,
+        'test_order.json' => 1,
+        'vars.json' => 1,
+    );
+
+    my $tr1 = collect_relative_files("$dir1/testresults");
+    my $tr2 = collect_relative_files("$dir2/testresults");
+    for my $f (keys %$tr1, keys %$tr2) {
+        $artifacts{"testresults/$f"} = 1;
+    }
+
+    my $diff_count = 0;
+    for my $rel (sort keys %artifacts) {
+        my $path1 = "$dir1/$rel";
+        my $path2 = "$dir2/$rel";
+        my $exists1 = -f $path1;
+        my $exists2 = -f $path2;
+
+        if (!$exists1 && !$exists2) {
+            next;
+        }
+        if ($exists1 && !$exists2) {
+            print STDERR "Artifact missing in $dir2: $rel\n";
+            $diff_count++;
+            next;
+        }
+        if (!$exists1 && $exists2) {
+            print STDERR "Artifact missing in $dir1: $rel\n";
+            $diff_count++;
+            next;
+        }
+
+        my $norm1 = normalize_file($path1);
+        my $norm2 = normalize_file($path2);
+
+        if ($norm1 ne $norm2) {
+            print STDERR "Difference in $rel:\n";
+            print STDERR diff(\$norm1, \$norm2, {STYLE => 'Unified'});
+            $diff_count++;
+        }
+    }
+
+    if ($diff_count > 0) {
+        print STDERR "Artifact comparison failed with $diff_count difference(s)\n";
+        exit 1;
+    }
+
+    print "All compared artifacts match after normalization\n";
+    exit 0;
+}
+
+run_diff;

@@ -22,12 +22,11 @@ use Term::ANSIColor;
 use Exporter 'import';
 
 our $VERSION;
-our @EXPORT_OK = qw(diag fctres fctinfo fctwarn modstate save_vars);
+our @EXPORT_OK = qw(diag fctres fctinfo fctwarn modstate save_vars scale_timeout);
 
 require IPC::System::Simple;
 use log;
 
-sub mydie;
 
 $| = 1;
 
@@ -40,29 +39,10 @@ our $screenshotpath = 'qemuscreenshot';    ## no critic (Variables::ProhibitPack
 
 # global vars
 
-our @ovmf_locations_no_secure_boot = (    ## no critic (Variables::ProhibitPackageVars)
-    '/usr/share/qemu/ovmf-x86_64-4m-code.bin',    # openSUSE qemu-ovmf package
-    '/usr/share/qemu/ovmf-x86_64-ms-code.bin',    # openSUSE qemu-ovmf package
-);
-our @ovmf_locations = (    ## no critic (Variables::ProhibitPackageVars)
-    '/usr/share/qemu/ovmf-x86_64-ms-4m-code.bin',    # openSUSE qemu-ovmf package
-    '/usr/share/qemu/ovmf-x86_64-ms-code.bin',    # openSUSE qemu-ovmf package
-    '/usr/share/edk2.git/ovmf-x64/OVMF_CODE-pure-efi.fd',    # kraxel.org nightly packages
-    '/usr/share/edk2/ovmf/OVMF_CODE.fd',    # Fedora's edk2-ovmf package
-    '/usr/share/OVMF/OVMF_CODE.fd',    # Debian's ovmf package
-);
 
-our @seabios_locations = (    ## no critic (Variables::ProhibitPackageVars)
-    '/usr/share/seabios',    # Fedora's seabios package
-    '/usr/share/qemu',    # openSUSE qemu package
-);
 
 our %vars;    ## no critic (Variables::ProhibitPackageVars)
 tie %vars, 'bmwqemu::tiedvars', %vars;
-
-sub ovmf_locations () { ($vars{UEFI_SECURE_BOOT} // 1) ? \@ovmf_locations : \@ovmf_locations_no_secure_boot }
-
-sub seabios_locations () { \@seabios_locations }
 
 sub result_dir () { 'testresults' }
 
@@ -249,7 +229,6 @@ our $backend;    ## no critic (Variables::ProhibitPackageVars)
 # util and helper functions
 
 sub current_test () {
-    require autotest;
     no warnings 'once';
     return $autotest::current_test;
 }
@@ -348,17 +327,6 @@ sub log_call (@args) {
 # util and helper functions end
 
 # backend management
-
-sub stop_vm () {
-    return undef unless $backend;
-    my $ret = $backend->stop();
-    return $ret;
-}
-
-sub mydie ($cause_of_death) {
-    log_call(cause_of_death => $cause_of_death);
-    croak 'mydie';
-}
 
 # runtime information gathering functions end
 

@@ -27,14 +27,20 @@ note "pool dir: $pool_dir";
 
 $ENV{OS_AUTOINST_STORAGE_KEEP_FREE_RATIO} = 0;
 
+# The full stack runs on the Python implementation only; the legacy Perl
+# orchestrator no longer exists.
 chdir $pool_dir;
 my $cleanup = scope_guard sub { chdir $Bin; undef $dir };
 
 my $casedir = path($data_dir, 'tests');
+my $qemu_port = 20000 + int rand 20000;
+my $vnc_port = 100 + int rand 900;
 path('vars.json')->spew(<<"EOV");
 {
    "ARCH" : "i386",
    "BACKEND" : "qemu",
+   "QEMUPORT" : $qemu_port,
+   "VNC" : $vnc_port,
    "QEMU" : "i386",
    "QEMU_NO_TABLET" : "1",
    "QEMU_NO_FDC_SET" : "1",
@@ -56,7 +62,7 @@ path('vars.json')->spew(<<"EOV");
 EOV
 # create screenshots
 path('live_log')->touch;
-system "cd $toplevel_dir && perl $toplevel_dir/isotovideo --workdir $pool_dir -d 2>&1 | tee $pool_dir/autoinst-log.txt";
+system "cd $toplevel_dir && $toplevel_dir/isotovideo --workdir $pool_dir -d 2>&1 | tee $pool_dir/autoinst-log.txt";
 my $log = path('autoinst-log.txt')->slurp;
 my $version = -e "$toplevel_dir/.git" ? qr/[a-f0-9]+/ : 'UNKNOWN';
 like $log, qr/Current version is $version [interface v[0-9]+]/, 'version read from git';
@@ -95,6 +101,23 @@ subtest 'Assert screen failure' => sub {
     my $count = () = $log =~ /(?<=no candidate needle with tag\(s\)) '(no_tag, no_tag2|no_tag3)'/g;
     is $count, 2, 'Assert screen failures';
     unlike $log, qr/post_fail_hook failed/, 'post_fail_hook could be invoked';
+};
+
+subtest 'Python null backend' => sub {
+    my $null_dir = tempdir("$FindBin::Script-null-XXXX", TMPDIR => 1);
+    my $null_pool = path($null_dir, 'pool')->make_path;
+    my $null_product = path($null_dir, 'product')->make_path;
+    my $null_casedir = path($data_dir, 'tests');
+    my $null_needles = path($null_casedir, 'needles');
+    my $port = 20000 + int rand 20000;
+    my $log = qx{cd $toplevel_dir && $toplevel_dir/isotovideo --workdir $null_pool -d BACKEND=null CASEDIR=$null_casedir PRODUCTDIR=$null_product NEEDLES_DIR=$null_needles SCHEDULE=tests/softfail_module QEMUPORT=$port --exit-status-from-test-results 2>&1};
+    is $? >> 8, 0, 'null backend run exits successfully';
+    like $log, qr/Component registry: OS_AUTOINST_IMPL_BACKEND=python/, 'null backend uses the Python implementation';
+    like $log, qr/scheduling softfail_module tests\/softfail_module\.pm/, 'softfail module scheduled';
+    like $log, qr/Test result \[testresults\/result-softfail_module\.json\] softfail/, 'softfail result recorded';
+    like $log, qr/backend shutdown state: 1/, 'null backend reports its shutdown state';
+    unlike $log, qr/Tests died:/, 'tests did not die';
+    unlike $log, qr/not implemented for class 'NullBackend'/, 'no null backend method raised not implemented';
 };
 
 done_testing();

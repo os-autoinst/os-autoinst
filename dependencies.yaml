@@ -55,6 +55,7 @@ targets:
     - devel_non_s390
     - python_support
     - lua_support
+    - rust_coverage
   cpanfile-targets:
     # target: cpanfile target type (default main)
     devel: develop
@@ -68,16 +69,13 @@ targets:
     lint: test
 
 build_base_requires:
-  gcc-c++:
+  libturbojpeg0:
   perl(Pod::Html):
   pkg-config:
-  pkgconfig(fftw3):
-  pkgconfig(sndfile):
-  pkgconfig(theoraenc):
-  '%opencv_require':
 
 build_requires:
   '%build_base_requires':
+  cargo:
   cmake:
   ninja:
 
@@ -86,6 +84,9 @@ cover_requires:
 
 ci_requires:
   perl(Devel::Cover::Report::Codecov):
+
+rust_coverage_requires:
+  llvm23:
 
 devel_non_s390_requires:
   ShellCheck:
@@ -106,7 +107,6 @@ devel_requires:
   shfmt:
 
 docker_requires:
-  pkgconfig(opencv4):
   shadow:
   sudo:
   which:
@@ -134,6 +134,7 @@ python_support_requires:
   perl(Inline::Python):
 
 lua_support_requires:
+  lua:
   perl(Inline::Lua):
 
 ocr_requires:
@@ -201,69 +202,46 @@ test_requires:
 
 main_requires:
   git-core:
+  libturbojpeg0:
   openssh-clients:
   perl(Cwd):
   perl(B::Deparse):
   perl(Carp):
-  perl(Carp::Always):
   perl(Config):
   perl(Cpanel::JSON::XS):
-  perl(Crypt::DES):
   perl(Data::Dumper):
-  perl(Digest::MD5):
   perl(DynaLoader):
   perl(English):
   perl(Errno):
-  perl(Exception::Class):
   perl(Exporter):
   perl(ExtUtils::testlib):
   perl(Fcntl):
   perl(Feature::Compat::Try):
   perl(File::Basename):
-  perl(File::chdir):
   perl(File::Find):
-  perl(File::Map):
   perl(File::Path):
   perl(File::Temp):
   perl(File::Which):
   perl(IO::Handle):
-  perl(IO::Scalar):
   perl(IO::Select):
   perl(IO::Socket):
-  perl(IO::Socket::INET):
   perl(IO::Socket::UNIX):
   perl(IPC::Open3):
-  perl(IPC::Run::Debug):
   perl(IPC::System::Simple):
-  perl(List::MoreUtils):
   perl(List::Util):
-  perl(Mojolicious):
-    perl: '>= 9.34'
-    rpm: '>= 9.340.0'
   perl(Mojo::IOLoop::ReadWriteProcess): '>= 0.26'
   perl(Mojo::JSON):
   perl(Mojo::Log):
-  perl(Mojo::URL):
-  perl(Mojo::UserAgent):
-  perl(Mojolicious::Lite):
   perl(Net::DBus):
-  perl(Net::Domain):
-  perl(Net::IP):
-  perl(Net::SNMP):
-  perl(Net::SSH2):
   perl(POSIX):
   perl(Scalar::Util):
   perl(Socket):
   perl(Socket::MsgHdr):
   perl(Term::ANSIColor):
-  perl(Thread::Queue):
   perl(Time::HiRes):
   perl(Time::Moment):
   perl(Time::Seconds):
-  perl(XML::LibXML):
-  perl(XML::SemanticDiff):
   perl(YAML::PP):
-  perl(JSON::Validator):
   perl(YAML::XS):           # Required by JSON::Validator as a runtime dependency
   perl(autodie):
   perl(base):
@@ -273,6 +251,7 @@ main_requires:
   perl(version):
   perl(warnings):
   perl-base:
+  python3-paramiko:
   rsync:
   sshpass:
   iproute2:

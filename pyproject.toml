@@ -1,6 +1,8 @@
 [tool.ruff]
 line-length = 120
 preview = true
+extend-exclude = ["rust/vendor"]
+force-exclude = true
 
 [tool.ruff.lint]
 # E, F: Standard pycodestyle and Pyflakes (default flake8)
@@ -97,9 +99,10 @@ notice-rgx = "Copyright"
 
 [tool.coverage.run]
 branch = true
+source = ["os_autoinst"]
 
 [tool.coverage.report]
-fail_under = 0
+fail_under = 100
 show_missing = true
 skip_covered = true
 

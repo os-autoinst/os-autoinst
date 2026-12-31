@@ -10,9 +10,57 @@ use Errno;
 use Mojo::JSON;    # booleans
 use Cpanel::JSON::XS ();
 use bmwqemu ();
+use Time::HiRes ();
+use Fcntl qw(:flock);
+use File::Path qw(make_path);
 
 use constant DEBUG_JSON => $ENV{PERL_MYJSONRPC_DEBUG} || 0;
 use constant READ_BUFFER => $ENV{PERL_MYJSONRPC_BYTES} || 8_000_000;
+
+my %CHANNELS;
+my $TRANSCRIPT_DIR;
+
+sub transcript_active () {
+    return ($ENV{OS_AUTOINST_IPC_TRANSCRIPT} || '') eq '1';
+}
+
+sub set_channel ($socket_or_fd, $channel) {
+    my $fd = ref $socket_or_fd ? fileno($socket_or_fd) : $socket_or_fd;
+    $CHANNELS{$fd} = $channel if defined $fd;
+}
+
+sub get_channel ($socket_or_fd) {
+    my $fd = ref $socket_or_fd ? fileno($socket_or_fd) : $socket_or_fd;
+    return (defined $fd && $CHANNELS{$fd}) ? $CHANNELS{$fd} : ($ENV{OS_AUTOINST_IPC_CHANNEL} || 'channel');
+}
+
+sub set_transcript_dir ($dir) {
+    $TRANSCRIPT_DIR = $dir;
+}
+
+sub _transcript_dir () {
+    return $TRANSCRIPT_DIR if defined $TRANSCRIPT_DIR;
+    my $workdir = $bmwqemu::vars{WORK_DIR} || eval { bmwqemu::result_dir() } || '.';
+    return "$workdir/ipc-transcript";
+}
+
+sub _record_transcript ($dir, $socket_or_fd, $msg) {
+    my $channel = get_channel($socket_or_fd);
+    my $dir_path = _transcript_dir();
+    make_path($dir_path) unless -d $dir_path;
+    my $file = "$dir_path/$channel.ndjson";
+    open my $fh, '>>:raw', $file or return;
+    flock $fh, LOCK_EX;
+    my $cjx = Cpanel::JSON::XS->new->canonical->utf8->convert_blessed();
+    my $record = {
+        ts => Time::HiRes::time(),
+        dir => $dir,
+        channel => $channel,
+        msg => $msg,
+    };
+    print $fh $cjx->encode($record) . "\n";
+    close $fh;
+}
 
 my $interleaved_command_handler;    # handler to deal with commands received while waiting for another reply
 
@@ -58,6 +106,7 @@ sub send_json ($to_fd, $cmd) {
             confess sprintf "syswrite failed: err: '%s'; written_bytes: %d/%d; JSON: '%s'", $!, $written_bytes, $bytes_to_write, $json;
         }
     }
+    _record_transcript('send', $to_fd, \%cmdcopy) if transcript_active();
     return $cmdcopy{json_cmd_token};
 }
 
@@ -86,6 +135,8 @@ sub _parse_and_handle_hash ($cjx, $results, %args) {
 
     my $hash = $cjx->incr_parse();
     return 0 unless $hash;
+
+    _record_transcript('recv', $socket // $fd, $hash) if transcript_active();
 
     bmwqemu::diag(sprintf 'read_json(%d) json_cmd_token=%s', $fd, $hash->{json_cmd_token} // 'no-token') if is_debug();
     if ($hash->{QUIT}) {

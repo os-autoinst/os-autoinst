@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.17.0)
-project(os-autoinst CXX)
+project(os-autoinst LANGUAGES C)
 
 # list non-C++ source files
 set(DOC_FILES
@@ -10,79 +10,14 @@ set(DOC_FILES
     doc/networking.md
 )
 set(PERL_FILES
-    autotest.pm
-    backend/baseclass.pm
-    backend/console_proxy.pm
-    backend/driver.pm
-    backend/generalhw.pm
-    backend/ipmi.pm
-    backend/null.pm
-    backend/pvm_hmc.pm
-    backend/qemu.pm
-    backend/s390x.pm
-    backend/spvm.pm
-    backend/svirt.pm
-    backend/vagrant.pm
-    backend/virt.pm
-    basetest.pm
     bmwqemu.pm
-    commands.pm
-    consoles/console.pm
-    consoles/ipmiSol.pm
-    consoles/localXvnc.pm
-    consoles/network_console.pm
-    consoles/s3270.pm
-    consoles/serial_screen.pm
-    consoles/sshIucvconn.pm
-    consoles/ssh_screen.pm
-    consoles/sshSerial.pm
-    consoles/sshVirtsh.pm
-    consoles/sshVirtshSUT.pm
-    consoles/sshX3270.pm
-    consoles/sshXtermIPMI.pm
-    consoles/sshXtermVt.pm
-    consoles/ttyConsole.pm
-    consoles/video_base.pm
-    consoles/video_stream.pm
-    consoles/virtio_terminal.pm
-    consoles/vnc_base.pm
-    consoles/VNC.pm
-    consoles/VMWare.pm
-    distribution.pm
-    lockapi.pm
     log.pm
-    mmapi.pm
     myjsonrpc.pm
-    needle.pm
     ocr.pm
-    OpenQA/Benchmark/Stopwatch.pm
-    OpenQA/Commands.pm
-    OpenQA/Exceptions.pm
-    OpenQA/Isotovideo/Backend.pm
-    OpenQA/Isotovideo/CommandHandler.pm
-    OpenQA/Isotovideo/Dewebsockify.pm
-    OpenQA/Isotovideo/Interface.pm
-    OpenQA/Isotovideo/LLMAnalysis.pm
-    OpenQA/Isotovideo/NeedleDownloader.pm
-    OpenQA/Isotovideo/Runner.pm
-    OpenQA/Isotovideo/Utils.pm
-    OpenQA/NamedIOSelect.pm
-    OpenQA/Qemu/BlockDevConf.pm
-    OpenQA/Qemu/BlockDev.pm
-    OpenQA/Qemu/ControllerConf.pm
-    OpenQA/Qemu/DriveController.pm
-    OpenQA/Qemu/DriveDevice.pm
-    OpenQA/Qemu/DrivePath.pm
-    OpenQA/Qemu/HWProfiles.pm
-    OpenQA/Qemu/MutParams.pm
-    OpenQA/Qemu/PFlashDevice.pm
-    OpenQA/Qemu/Proc.pm
-    OpenQA/Qemu/SnapshotConf.pm
-    OpenQA/Qemu/Snapshot.pm
-    OpenQA/Test/RunArgs.pm
-    osutils.pm
     signalblocker.pm
-    testapi.pm
+    OpenQA/Benchmark/Stopwatch.pm
+    OpenQA/Isotovideo/Interface.pm
+    OpenQA/Test/RunArgs.pm
 )
 set(MISC_FILES
     consoles/icewm.cfg
@@ -113,25 +48,44 @@ set(OS_AUTOINST_DOC_DIR "${CMAKE_INSTALL_DATAROOTDIR}/doc/packages/os-autoinst"
 set(SYSTEMD_SERVICE_DIR "lib/systemd/system"
     CACHE STRING "directory to install systemd service files to")
 
-# common dependency lookup
 set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake;${CMAKE_MODULE_PATH}")
-include(pkg-config)
-find_package(OpenCV REQUIRED)
-
-# configure flags regarding warnings
-include(warnings)
 
 # build and install tools/libraries in sub directories
-add_subdirectory(debugviewer)
-add_subdirectory(snd2png)
 add_subdirectory(ppmclibs)
 add_subdirectory(doc)
 add_subdirectory(systemd)
 
-# build and install videoencoder
-add_executable(videoencoder videoencoder.cpp)
-target_use_pkg_config_module(videoencoder "theoraenc>=1.1")
-install(TARGETS videoencoder RUNTIME DESTINATION "${OS_AUTOINST_DATA_DIR}")
+# build the Rust leaf tools (videoencoder, snd2png) and install them next to the Perl modules
+find_program(CARGO_PATH cargo)
+if (NOT CARGO_PATH)
+    message(FATAL_ERROR "cargo is required to build videoencoder and snd2png")
+endif ()
+set(RUST_TARGET_DIR "${CMAKE_BINARY_DIR}/rust" CACHE PATH "cargo target directory for the Rust workspace")
+set(RUST_RELEASE_DIR "${RUST_TARGET_DIR}/release")
+add_custom_target(
+    rust-tools ALL
+    COMMENT "Building Rust leaf tools"
+    # only the binaries: the image core is built by the tinycv target in ppmclibs
+    COMMAND "${CARGO_PATH}" build --release --bins --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml" --target-dir "${RUST_TARGET_DIR}"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    BYPRODUCTS "${RUST_RELEASE_DIR}/videoencoder" "${RUST_RELEASE_DIR}/snd2png"
+)
+install(PROGRAMS "${RUST_RELEASE_DIR}/videoencoder" "${RUST_RELEASE_DIR}/snd2png" DESTINATION "${OS_AUTOINST_DATA_DIR}")
+
+# debugviewer is a Python module shipped with a generated launcher
+set(DEBUGVIEWER_LAUNCHER "${CMAKE_BINARY_DIR}/debugviewer-launcher")
+file(WRITE "${DEBUGVIEWER_LAUNCHER}" "#!/usr/bin/env python3
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, '${CMAKE_CURRENT_SOURCE_DIR}')
+
+from os_autoinst.debugviewer import main
+
+sys.exit(main())
+")
+install(PROGRAMS "${DEBUGVIEWER_LAUNCHER}" DESTINATION "${OS_AUTOINST_DATA_DIR}")
 
 # allow symlinking created executables into source directory
 # note: This target is supposed to be used for making a development environment. The symlinks will
@@ -140,9 +94,9 @@ get_filename_component(SRC_DIR "${CMAKE_SOURCE_DIR}" REALPATH)
 get_filename_component(BIN_DIR "${CMAKE_BINARY_DIR}" REALPATH)
 if (NOT SRC_DIR STREQUAL BIN_DIR)
     set(OUT_OF_SOURCE_TREE_BUILD_COMMANDS
-        COMMAND ln -fs $<TARGET_FILE:videoencoder> "${CMAKE_CURRENT_SOURCE_DIR}/videoencoder"
-        COMMAND ln -fs $<TARGET_FILE:snd2png> "${CMAKE_CURRENT_SOURCE_DIR}/snd2png/snd2png"
-        COMMAND ln -fs $<TARGET_FILE:debugviewer> "${CMAKE_CURRENT_SOURCE_DIR}/debugviewer/debugviewer"
+        COMMAND ln -fs "${RUST_RELEASE_DIR}/videoencoder" "${CMAKE_CURRENT_SOURCE_DIR}/videoencoder"
+        COMMAND ln -fs "${RUST_RELEASE_DIR}/snd2png" "${CMAKE_CURRENT_SOURCE_DIR}/snd2png/snd2png"
+        COMMAND ln -fs "${DEBUGVIEWER_LAUNCHER}" "${CMAKE_CURRENT_SOURCE_DIR}/debugviewer/debugviewer"
     )
     foreach (PYTHON_BINDING IN LISTS PYTHON_BINDINGS)
         list(APPEND OUT_OF_SOURCE_TREE_BUILD_COMMANDS
@@ -158,13 +112,15 @@ add_custom_target(
 add_custom_target(
     symlinks
     COMMENT "Symlinking created executables into source directory"
+    COMMAND chmod +x "${DEBUGVIEWER_LAUNCHER}"
+    COMMAND mkdir -p "${CMAKE_CURRENT_SOURCE_DIR}/debugviewer"
     COMMAND mkdir -p "${CMAKE_CURRENT_SOURCE_DIR}/ppmclibs/blib/arch/auto/tinycv"
     COMMAND mkdir -p "${CMAKE_CURRENT_SOURCE_DIR}/ppmclibs/blib/lib"
     COMMAND ln -fs "../../tinycv.pm" "${CMAKE_CURRENT_SOURCE_DIR}/ppmclibs/blib/lib/tinycv.pm"
     COMMAND ln -fs $<TARGET_FILE:tinycv> "${CMAKE_CURRENT_SOURCE_DIR}/ppmclibs/blib/arch/auto/tinycv/tinycv.so"
     ${OUT_OF_SOURCE_TREE_BUILD_COMMANDS}
 )
-add_dependencies(symlinks videoencoder snd2png debugviewer tinycv)
+add_dependencies(symlinks rust-tools tinycv)
 add_custom_target(
     prepare-dev-environment
     COMMENT "Preparing development environment (symlinks and container fonts)"
@@ -189,15 +145,11 @@ add_custom_command(
     COMMAND mkdir -p "${CMAKE_CURRENT_BINARY_DIR}/install-target"
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/install-target"
 )
-add_custom_command(
-    COMMENT "Make install version of isotovideo"
-    COMMAND
-        sed -e "\"s,\\$$installprefix = undef\;,\\$$installprefix = '${CMAKE_INSTALL_PREFIX}/${OS_AUTOINST_DATA_DIR}'\;,\""
-            -e "\"s,my \\$$thisversion = \\(.*\\);,my \\$$thisversion = '${OS_AUTOINST_VERSION_REPLACE}';,\""
-        "${CMAKE_CURRENT_SOURCE_DIR}/script/isotovideo" > "${CMAKE_CURRENT_BINARY_DIR}/install-target/isotovideo"
-    DEPENDS "isotovideo" "CMakeLists.txt" "${CMAKE_CURRENT_BINARY_DIR}/install-target"
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/install-target/isotovideo"
-)
+# The launcher is a Python script; configure_file() only substitutes the packaged
+# version string so `--version` works without a .git directory.
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/install-target")
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/script/isotovideo"
+               "${CMAKE_CURRENT_BINARY_DIR}/install-target/isotovideo" @ONLY)
 add_custom_command(
     COMMENT "Make install version of cv.pm"
     COMMAND
@@ -207,8 +159,8 @@ add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/install-target/cv.pm"
 )
 add_custom_target(generate-install-versions ALL
-    COMMENT "Generate install version of isotovideo and cv.pm"
-    DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/install-target/isotovideo" "${CMAKE_CURRENT_BINARY_DIR}/install-target/cv.pm"
+    COMMENT "Generate install version of cv.pm"
+    DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/install-target/cv.pm"
 )
 
 # install non-C++ files
@@ -237,6 +189,8 @@ foreach (FILE ${PERL_FILES} ${MISC_FILES})
     get_filename_component(SUB_DIR ${FILE} DIRECTORY)
     install(FILES "${FILE}" DESTINATION "${OS_AUTOINST_DATA_DIR}/${SUB_DIR}")
 endforeach ()
+install(DIRECTORY os_autoinst DESTINATION "${OS_AUTOINST_DATA_DIR}"
+    FILES_MATCHING PATTERN "*.py")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/install-target/cv.pm" DESTINATION "${OS_AUTOINST_DATA_DIR}")
 install(FILES "schema/Wheels-01.yaml" DESTINATION "${OS_AUTOINST_DATA_DIR}/schema")
 
@@ -258,7 +212,7 @@ install(
     COMPONENT "openvswitch"
     EXCLUDE_FROM_ALL
 )
-foreach (EXTRA_SCRIPT script/check_qemu_oom script/dewebsockify script/vnctest)
+foreach (EXTRA_SCRIPT script/check_qemu_oom script/dewebsockify)
     install(
         FILES "${EXTRA_SCRIPT}"
         DESTINATION "${OS_AUTOINST_DATA_DIR}/script"

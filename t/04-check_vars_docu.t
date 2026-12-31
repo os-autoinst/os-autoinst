@@ -16,7 +16,7 @@ require IPC::System::Simple;
 use autodie ':all';
 
 use constant {
-    BACKEND_DIR => "$FindBin::Bin/../backend",
+    BACKEND_DIR => "$FindBin::Bin/../os_autoinst/backend",
     DOC_DIR => "$FindBin::Bin/../doc",
 };
 use constant VARS_DOC => DOC_DIR . '/backend_vars.md';
@@ -34,8 +34,6 @@ my %backend_renames = (BASECLASS => 'Common', IKVM => 'IPMI');
 my %documented_vars = ();
 my %found_vars;
 my $error_found = 0;
-# ignore errors for now
-my $ignore_errors = 1;
 
 
 sub read_doc () {
@@ -92,13 +90,14 @@ EO_HEADER
 }
 
 sub read_backend_pm {    # no:style:signatures
-    my ($backend) = /^([^\.]+)\.pm/;
+    my ($backend) = /^([^\.]+)\.(?:pm|py)$/;
     return unless $backend;
     $backend = uc $backend;
     $backend = uc $backend_renames{$backend} if $backend_renames{$backend};
     my @lines = split /\n/, path($File::Find::name)->slurp;
     for my $line (@lines) {
         my @vars = $line =~ /(?:\$bmwqemu::|\$)vars(?:->)?{["']?([^}"']+)["']?}/g;
+        push @vars, $line =~ /(?:self\.variables|vars_dict|variables)(?:\.get\(|\[)["']([A-Z][A-Z0-9_]*)["']/g;
         for my $var (@vars) {
             # initially I used array and kept greping through to maintain uniqueness, but I had problem greping ISO_$i
             # and HDD_$i variables. And hash is faster anyway, memory consumption is no issue here.
@@ -112,6 +111,6 @@ read_doc;
 find(\&read_backend_pm, (BACKEND_DIR));
 # check if vars are properly documented and update data
 write_doc;
-$error_found = $ignore_errors ? 0 : $error_found;
+
 ok $error_found ? 0 : 1, 'No errors found';
 done_testing;

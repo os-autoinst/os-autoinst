@@ -1,0 +1,215 @@
+#!/usr/bin/env perl
+# Copyright SUSE LLC
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+use FindBin '$Bin';
+use lib "$Bin/../lib";
+use lib "$Bin/..";
+use lib "$Bin/../external/os-autoinst-common/lib";
+
+use Mojo::Base -strict, -signatures;
+use Getopt::Long qw(GetOptions);
+use IO::Socket::UNIX;
+use Cpanel::JSON::XS ();
+use Text::Diff qw(diff);
+use Socket qw(AF_UNIX SOCK_STREAM PF_UNSPEC);
+use myjsonrpc;
+
+my $socket_path;
+my $listen_path;
+my $exec_cmd;
+my $diff_mode;
+my $normalize_mode;
+my $help;
+
+GetOptions(
+    'socket=s' => \$socket_path,
+    'listen=s' => \$listen_path,
+    'exec=s' => \$exec_cmd,
+    'diff' => \$diff_mode,
+    'normalize' => \$normalize_mode,
+    'help|h|?' => \$help,
+) or usage(1);
+
+sub usage ($exit_code = 0) {
+    print STDERR <<'EOF';
+usage: tools/ipc-replay [options] <transcript.ndjson>
+       tools/ipc-replay --diff <transcript1.ndjson> <transcript2.ndjson>
+       tools/ipc-replay --normalize <transcript.ndjson>
+
+Options:
+  --socket <path>     Connect to UNIX domain socket at <path>
+  --listen <path>     Listen on UNIX domain socket at <path> and accept client
+  --exec <command>    Spawn command connected via socketpair
+  --diff              Compare two transcripts after normalization
+  --normalize         Output normalized transcript lines to stdout
+  --help, -h          Show this help message
+EOF
+    exit $exit_code;
+}
+
+sub normalize_data ($data) {
+    if (ref $data eq 'HASH') {
+        my %norm;
+        for my $k (sort keys %$data) {
+            my $v = $data->{$k};
+            if ($k eq 'json_cmd_token') {
+                $norm{$k} = '[TOKEN]';
+            }
+            elsif ($k eq 'ts' && ref $v eq '') {
+                $norm{$k} = 0;
+            }
+            else {
+                $norm{$k} = normalize_data($v);
+            }
+        }
+        return \%norm;
+    }
+    elsif (ref $data eq 'ARRAY') {
+        return [map { normalize_data($_) } @$data];
+    }
+    elsif (defined $data && !ref $data) {
+        my $val = "$data";
+        $val =~ s{/(?:tmp|var/tmp)/[^\s"']+\.(?:sock|socket)}{[SOCKET]}g;
+        $val =~ s{/(?:tmp|var/tmp)/[^\s"']{8,}}{[TMPPATH]}g;
+        return $val;
+    }
+    return $data;
+}
+
+sub format_canonical ($data) {
+    my $cjx = Cpanel::JSON::XS->new->canonical->utf8->pretty;
+    return $cjx->encode(normalize_data($data));
+}
+
+sub read_transcript ($file) {
+    open my $fh, '<:raw', $file or die "Cannot open transcript '$file': $!\n";
+    my @records;
+    my $cjx = Cpanel::JSON::XS->new->utf8;
+    while (my $line = <$fh>) {
+        chomp $line;
+        next if $line =~ /^\s*$/;
+        push @records, $cjx->decode($line);
+    }
+    close $fh;
+    return @records;
+}
+
+sub run_normalize () {
+    my $file = shift @ARGV or usage(1);
+    my $cjx = Cpanel::JSON::XS->new->canonical->utf8;
+    for my $rec (read_transcript($file)) {
+        my $norm = normalize_data($rec);
+        print $cjx->encode($norm) . "\n";
+    }
+    exit 0;
+}
+
+sub run_diff () {
+    my $file1 = shift @ARGV or usage(1);
+    my $file2 = shift @ARGV or usage(1);
+    my @rec1 = read_transcript($file1);
+    my @rec2 = read_transcript($file2);
+
+    my $diff_count = 0;
+    my $max = @rec1 > @rec2 ? scalar @rec1 : scalar @rec2;
+    for (my $i = 0; $i < $max; ++$i) {
+        my $s1 = defined $rec1[$i] ? format_canonical($rec1[$i]) : "<missing>\n";
+        my $s2 = defined $rec2[$i] ? format_canonical($rec2[$i]) : "<missing>\n";
+        if ($s1 ne $s2) {
+            print STDERR "Difference at record $i:\n";
+            print STDERR diff(\$s1, \$s2, {STYLE => 'Unified'});
+            $diff_count++;
+        }
+    }
+    if ($diff_count) {
+        exit 1;
+    }
+    exit 0;
+}
+
+sub setup_replay_socket () {
+    if ($exec_cmd) {
+        my ($child_sock, $sock);
+        socketpair $child_sock, $sock, AF_UNIX, SOCK_STREAM, PF_UNSPEC or die "socketpair: $!\n";
+        $child_sock->autoflush(1);
+        $sock->autoflush(1);
+        my $child_pid = fork;
+        die "fork failed: $!\n" unless defined $child_pid;
+        if ($child_pid == 0) {
+            close $sock;
+            $ENV{OS_AUTOINST_IPC_FD} = fileno $child_sock;
+            exec $exec_cmd or die "exec failed: $!\n";
+        }
+        close $child_sock;
+        return ($sock, $child_pid);
+    }
+    if ($listen_path) {
+        unlink $listen_path if -e $listen_path;
+        my $listener = IO::Socket::UNIX->new(
+            Local => $listen_path,
+            Type => SOCK_STREAM,
+            Listen => 1,
+        ) or die "Cannot listen on '$listen_path': $!\n";
+        my $sock = $listener->accept or die "Accept failed: $!\n";
+        return ($sock, undef);
+    }
+    if ($socket_path) {
+        my $sock = IO::Socket::UNIX->new(
+            Peer => $socket_path,
+            Type => SOCK_STREAM,
+        ) or die "Cannot connect to '$socket_path': $!\n";
+        return ($sock, undef);
+    }
+    die "Either --socket, --listen, --exec, or --diff must be specified\n";
+}
+
+sub run_replay () {
+    my $transcript_file = shift @ARGV or usage(1);
+    my @records = read_transcript($transcript_file);
+
+    my ($sock, $child_pid) = setup_replay_socket;
+    $sock->autoflush(1);
+    my $mismatches = 0;
+    my $replayed_count = 0;
+
+    for my $rec (@records) {
+        my $dir = $rec->{dir} // '';
+        my $msg = $rec->{msg} // {};
+
+        if ($dir eq 'send') {
+            myjsonrpc::send_json($sock, $msg);
+        }
+        elsif ($dir eq 'recv') {
+            my $actual = myjsonrpc::read_json($sock);
+            my $expected_norm = format_canonical($msg);
+            my $actual_norm = format_canonical($actual);
+            if ($expected_norm ne $actual_norm) {
+                print STDERR "Response mismatch at step $replayed_count:\n";
+                print STDERR diff(\$expected_norm, \$actual_norm, {STYLE => 'Unified'});
+                $mismatches++;
+            }
+            $replayed_count++;
+        }
+    }
+
+    close $sock;
+    waitpid $child_pid, 0 if $child_pid;
+
+    if ($mismatches > 0) {
+        print STDERR "Replay finished with $mismatches mismatch(es)\n";
+        exit 1;
+    }
+
+    print "Replay finished successfully: $replayed_count response(s) verified\n";
+    exit 0;
+}
+
+sub main () {
+    usage(0) if $help;
+    run_normalize if $normalize_mode;
+    run_diff if $diff_mode || @ARGV >= 2;
+    run_replay;
+}
+
+main;

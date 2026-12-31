@@ -28,7 +28,7 @@ my @files;
 
 # Prevent any non-tracked files or files within .git (e.g. in.git/rr-cache) to
 # interfer
-if (-d '.git' and which('git')) {
+if (-e '.git' and which('git')) {
     my $root = qx{git rev-parse --show-toplevel};
     chomp $root;
     $root .= '/';

@@ -25,7 +25,6 @@ Group:          Development/Tools/Other
 URL:            https://github.com/os-autoinst/os-autoinst
 Source0:        %{name}-%{version}.tar.xz
 %{perl_requires}
-%define opencv_require pkgconfig(opencv4)
 # exclude additional sub packages that would pull in a lot of extra dependencies on SLE
 %if 0%{?is_opensuse} && 0%{?suse_version} >= 1600
 %bcond_without devel_package
@@ -35,11 +34,11 @@ Source0:        %{name}-%{version}.tar.xz
 %bcond_with deps_package
 %endif
 # The following line is generated from dependencies.yaml
-%define build_base_requires %opencv_require gcc-c++ perl(Pod::Html) pkg-config pkgconfig(fftw3) pkgconfig(sndfile) pkgconfig(theoraenc)
+%define build_base_requires libturbojpeg0 perl(Pod::Html) pkg-config
 # The following line is generated from dependencies.yaml
-%define build_requires %build_base_requires cmake ninja
+%define build_requires %build_base_requires cargo cmake ninja
 # The following line is generated from dependencies.yaml
-%define main_requires git-core iproute2 iputils jq openssh-clients perl(B::Deparse) perl(Carp) perl(Carp::Always) perl(Config) perl(Cpanel::JSON::XS) perl(Crypt::DES) perl(Cwd) perl(Data::Dumper) perl(Digest::MD5) perl(DynaLoader) perl(English) perl(Errno) perl(Exception::Class) perl(Exporter) perl(ExtUtils::testlib) perl(Fcntl) perl(Feature::Compat::Try) perl(File::Basename) perl(File::Find) perl(File::Map) perl(File::Path) perl(File::Temp) perl(File::Which) perl(File::chdir) perl(IO::Handle) perl(IO::Scalar) perl(IO::Select) perl(IO::Socket) perl(IO::Socket::INET) perl(IO::Socket::UNIX) perl(IPC::Open3) perl(IPC::Run::Debug) perl(IPC::System::Simple) perl(JSON::Validator) perl(List::MoreUtils) perl(List::Util) perl(Mojo::IOLoop::ReadWriteProcess) >= 0.26 perl(Mojo::JSON) perl(Mojo::Log) perl(Mojo::URL) perl(Mojo::UserAgent) perl(Mojolicious) >= 9.340.0 perl(Mojolicious::Lite) perl(Net::DBus) perl(Net::Domain) perl(Net::IP) perl(Net::SNMP) perl(Net::SSH2) perl(POSIX) perl(Scalar::Util) perl(Socket) perl(Socket::MsgHdr) perl(Term::ANSIColor) perl(Thread::Queue) perl(Time::HiRes) perl(Time::Moment) perl(Time::Seconds) perl(XML::LibXML) perl(XML::SemanticDiff) perl(YAML::PP) perl(YAML::XS) perl(autodie) perl(base) perl(constant) perl(integer) perl(strict) perl(version) perl(warnings) perl-base rsync sshpass
+%define main_requires git-core iproute2 iputils jq libturbojpeg0 openssh-clients perl(B::Deparse) perl(Carp) perl(Config) perl(Cpanel::JSON::XS) perl(Cwd) perl(Data::Dumper) perl(DynaLoader) perl(English) perl(Errno) perl(Exporter) perl(ExtUtils::testlib) perl(Fcntl) perl(Feature::Compat::Try) perl(File::Basename) perl(File::Find) perl(File::Path) perl(File::Temp) perl(File::Which) perl(IO::Handle) perl(IO::Select) perl(IO::Socket) perl(IO::Socket::UNIX) perl(IPC::Open3) perl(IPC::System::Simple) perl(List::Util) perl(Mojo::IOLoop::ReadWriteProcess) >= 0.26 perl(Mojo::JSON) perl(Mojo::Log) perl(Net::DBus) perl(POSIX) perl(Scalar::Util) perl(Socket) perl(Socket::MsgHdr) perl(Term::ANSIColor) perl(Time::HiRes) perl(Time::Moment) perl(Time::Seconds) perl(YAML::PP) perl(YAML::XS) perl(autodie) perl(base) perl(constant) perl(integer) perl(strict) perl(version) perl(warnings) perl-base python3-paramiko rsync sshpass
 # all requirements needed by the tests, do not require on this in the package
 # itself or any sub-packages
 # SLE is missing spell check requirements
@@ -86,7 +85,7 @@ Source0:        %{name}-%{version}.tar.xz
 %endif
 %if %{with lua_support}
 # The following line is generated from dependencies.yaml
-%define lua_support_requires perl(Inline::Lua)
+%define lua_support_requires lua perl(Inline::Lua)
 %else
 %define lua_support_requires %{nil}
 %endif
@@ -183,6 +182,11 @@ installed OS.
 Summary:        Development package pulling in all build+test dependencies
 Group:          Development/Tools/Other
 Requires:       %devel_requires
+%if 0%{?suse_version} >= 1699
+# Temporary workaround for the ffmpeg-8/ffmpeg-8-mini-libs conflict,
+# remove after https://src.opensuse.org/jengelh/ffmpeg-8/pulls/2 is merged
+Requires:       ffmpeg >= 9
+%endif
 
 %description devel
 Development package pulling in all build+test dependencies.
@@ -253,20 +257,13 @@ Convenience package providing os-autoinst + ipmi worker jumphost dependencies.
 %setup -q
 
 # don't require qemu within OBS
-# and exclude known flaky tests in OBS check
+# and exclude the known flaky full-stack test in OBS check
 # https://progress.opensuse.org/issues/52652
-# 07-commands: https://progress.opensuse.org/issues/60755
-# 29-backend-driver: https://progress.opensuse.org/issues/105061
-# 29-backend-generalhw: https://progress.opensuse.org/issues/117352
-for i in 07-commands 13-osutils 14-isotovideo 18-qemu-options 18-backend-qemu 29-backend-driver 29-backend-generalhw 99-full-stack; do
-    rm t/$i.t
-done
+rm t/99-full-stack.t
 # exclude unnecessary author tests
 rm xt/00-tidy.t tools/tidyall
 # Remove test relying on a git working copy
 rm xt/30-make.t
-# https://progress.opensuse.org/issues/114881
-rm t/27-consoles-vmware.t
 # exclude tests requiring OCR dependencies when those are disabled
 %if %{without ocr}
 rm t/02-test_ocr.t
@@ -280,10 +277,6 @@ rm t/28-signalblocker.t
 # https://progress.opensuse.org/issues/199940
 # https://progress.opensuse.org/issues/202836
 rm -f t/28-signalblocker.t
-%endif
-%ifarch aarch64 s390x ppc64le
-# https://progress.opensuse.org/issues/200949
-rm -f t/26-video_stream.t
 %endif
 
 %build

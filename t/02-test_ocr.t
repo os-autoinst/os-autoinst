@@ -17,9 +17,10 @@ BEGIN {
     $bmwqemu::vars{NEEDLES_DIR} = dirname(__FILE__) . '/data';
 }
 
-use needle;
 use cv;
 use ocr;
+use Mojo::File qw(path);
+use Mojo::JSON qw(decode_json);
 
 cv::init();
 require tinycv;
@@ -29,24 +30,18 @@ unless (which('tesseract')) {
     exit 0;    # uncoverable statement
 }
 
-stderr_like { needle::init } qr/loaded.*needles/, 'log output for needle init';
-my $img1 = tinycv::read(needle::needles_dir() . '/bootmenu.test.png');
-my $needle = needle->new('bootmenu-ocr.ref.json');
-my $res;
-$res = $img1->search($needle);
-ok defined $res, 'ocr match 1';
+my $img1 = tinycv::read(dirname(__FILE__) . '/data/bootmenu.test.png');
+my $ref = decode_json(path(dirname(__FILE__) . '/data/bootmenu-ocr.ref.json')->slurp);
 
-my $ocr;
-for my $area (@{$res->{needle}->{area}}) {
-    next unless $area->{type} eq 'ocr';
+my $ocr = '';
+for my $area (grep { $_->{type} eq 'ocr' } @{$ref->{area}}) {
     $ocr .= ocr::tesseract($img1, $area);
 }
 
-ok defined $ocr, 'OCR area found' and
-  ok $ocr =~ /Memory Test.*Video Mode/s, 'multiple OCR regions';
+ok length $ocr, 'OCR areas read';
+ok $ocr =~ /Memory Test.*Video Mode/s, 'multiple OCR regions';
 
 done_testing;
-
 
 END {
     unlink 'ocr.png';

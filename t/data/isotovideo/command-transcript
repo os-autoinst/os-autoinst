@@ -1,0 +1,6 @@
+{"cmd_srv":null,"command":{"cmd":"status"},"reply":{"current_api_function":null,"current_test_full_name":null,"devel_mode_major_version":1,"devel_mode_minor_version":1,"pause_on_failure":0,"pause_on_next_command":0,"pause_on_screen_mismatch":false,"pause_test_name":null,"running":null,"tags":null,"test_execution_paused":0}}
+{"cmd_srv":{"current_test_full_name":"installation-welcome","set_current_test":"welcome"},"command":{"cmd":"set_current_test","full_name":"installation-welcome","name":"welcome"},"reply":{"ret":1}}
+{"cmd_srv":{"check_screen":{"check":0,"mustmatch":["foo","bar"],"timeout":25},"current_api_function":"assert_screen"},"command":{"check":0,"cmd":"check_screen","json_cmd_token":"tok-check","mustmatch":["foo","bar"],"timeout":25},"reply":null}
+{"cmd_srv":{"set_assert_screen_timeout":43},"command":{"cmd":"set_assert_screen_timeout","timeout":43},"reply":{"ret":1}}
+{"cmd_srv":null,"command":{"cmd":"version"},"reply":{"needles_git_hash":"beef","test_git_hash":"c0ffee","version":60}}
+{"cmd_srv":{"current_test_full_name":"FOO/BAR","set_current_test":"FOO"},"command":{"cmd":"send_clients","current_test_full_name":"FOO/BAR","set_current_test":"FOO"},"reply":{"ret":1}}
